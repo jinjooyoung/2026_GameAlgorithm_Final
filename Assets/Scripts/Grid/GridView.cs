@@ -1,25 +1,23 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 // GridData를 읽어 기본 도형(Cube/Sphere)으로 그리는 뷰 (순수 C#).
-// 색별 공유 머티리얼을 쓰고, 기본 도형의 Collider는 모두 제거한다.
+// 머티리얼은 MaterialLibrary(색별 공유)에서 받고, 기본 도형의 Collider는 모두 제거한다.
 public class GridView
 {
     static readonly Color FloorColor = Hex("#808080");
     static readonly Color WallColor = Hex("#111111");
-    static readonly Color BlockColor = Hex("#DDDDDD"); // 임시: 2단계에서 종류별 색으로 교체
     static readonly Color HeartColor = Hex("#FF8C00");
     static readonly Color HoverColor = Hex("#FFFF00");
 
     readonly Transform root;
-    readonly Dictionary<Color, Material> materials = new Dictionary<Color, Material>();
-    Material baseMaterial; // 기본 Primitive 머티리얼(URP Lit) — 복제 원본
+    readonly MaterialLibrary materials;
     GameObject[,] tiles;
     GameObject heart;
     GameObject hover;
 
-    public GridView(Transform parent)
+    public GridView(Transform parent, MaterialLibrary materials)
     {
+        this.materials = materials;
         root = new GameObject("GridView").transform;
         root.SetParent(parent, false);
     }
@@ -36,9 +34,9 @@ public class GridView
                 tiles[x, y] = Create(PrimitiveType.Cube, $"Tile_{x}_{y}", GridCoord.TileToWorld(p), Vector3.one);
             }
         heart = Create(PrimitiveType.Sphere, "Heart", Vector3.zero, Vector3.one * 0.8f);
-        heart.GetComponent<Renderer>().sharedMaterial = Mat(HeartColor);
+        heart.GetComponent<Renderer>().sharedMaterial = materials.Opaque(HeartColor);
         hover = Create(PrimitiveType.Cube, "Hover", Vector3.zero, new Vector3(0.9f, 0.05f, 0.9f));
-        hover.GetComponent<Renderer>().sharedMaterial = Mat(HoverColor);
+        hover.GetComponent<Renderer>().sharedMaterial = materials.Opaque(HoverColor);
         hover.SetActive(false);
         Refresh(g);
     }
@@ -49,8 +47,8 @@ public class GridView
         for (int x = 0; x < g.Width; x++)
             for (int y = 0; y < g.Height; y++)
             {
-                Color c = ColorOf(g.TypeAt(new Vector2Int(x, y)));
-                tiles[x, y].GetComponent<Renderer>().sharedMaterial = Mat(c);
+                Color c = ColorOf(g.Get(new Vector2Int(x, y)));
+                tiles[x, y].GetComponent<Renderer>().sharedMaterial = materials.Opaque(c);
             }
         heart.transform.position = GridCoord.TileToWorld(g.Heart, 0.9f);
     }
@@ -69,10 +67,10 @@ public class GridView
         tiles = null;
     }
 
-    static Color ColorOf(CellType t)
+    static Color ColorOf(Cell c)
     {
-        if (t == CellType.Wall) return WallColor;
-        if (t == CellType.Block) return BlockColor;
+        if (c.type == CellType.Wall) return WallColor;
+        if (c.type == CellType.Block) return PieceColors.Of(c.piece); // 테트로미노 종류별 원색
         return FloorColor; // Empty, Spawn, Heart 바닥은 회색
     }
 
@@ -84,19 +82,7 @@ public class GridView
         go.transform.SetParent(root, false);
         go.transform.position = pos;
         go.transform.localScale = scale;
-        if (baseMaterial == null) baseMaterial = go.GetComponent<Renderer>().sharedMaterial;
         return go;
-    }
-
-    Material Mat(Color c)
-    {
-        if (!materials.TryGetValue(c, out Material m))
-        {
-            m = new Material(baseMaterial);
-            m.SetColor("_BaseColor", c);
-            materials[c] = m;
-        }
-        return m;
     }
 
     static Color Hex(string hex)

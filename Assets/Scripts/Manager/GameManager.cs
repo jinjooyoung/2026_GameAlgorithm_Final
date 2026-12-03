@@ -1,9 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 // 게임 전체의 중앙 파사드 (MonoBehaviour, 빈 오브젝트 "GameManager"에 부착).
-// 세부 기능(GridData, StageGenerator, GridView, GridGizmos)은 서로 모르고, 여기서만 조율한다.
+// 세부 기능(GridData, StageGenerator, Hand, MazeBuilder, BFS, 뷰들)은 서로 모르고, 여기서만 조율한다.
 public class GameManager : MonoBehaviour
 {
     [Header("Grid")]
@@ -20,73 +19,91 @@ public class GameManager : MonoBehaviour
     public CameraController cameraController;
 
     public GridData Grid { get; private set; }
+    public Hand Hand { get; private set; }
+    public MazeBuilder MazeBuilder { get; private set; }
+    public FlowField Field { get; private set; }         // 확정된 실제 그리드의 BFS 플로우 필드
+    public List<Vector2Int> Path { get; } = new List<Vector2Int>(); // 현재 최단 경로 (ExtractPath)
+    public int FieldVersion { get; private set; }         // 필드 재계산 횟수
+    public string FieldReason { get; private set; } = "-"; // 마지막 재계산 사유
     public int Gold { get; private set; }
     public int HeartHp { get; private set; }
     public bool HasHover { get; private set; }
     public Vector2Int HoverTile { get; private set; }
+    public event System.Action<string> Toast;              // ToastView가 구독
 
     GridView view;
     List<Vector2Int> excluded;
     Camera cam;
+    readonly MazeMouseInput mouseInput = new MazeMouseInput();
 
     void Start()
     {
         cam = Camera.main;
         if (cameraController == null && cam != null) cameraController = cam.GetComponent<CameraController>();
         if (randomSeedOnStart) stageSeed = Random.Range(0, 1000000);
-        view = new GridView(transform);
+        MaterialLibrary materials = new MaterialLibrary();
+        view = new GridView(transform, materials);
+        MazeBuilder = new MazeBuilder(new PieceGhostView(transform, materials));
+        Hand = new Hand();
         ResetStage();
-        if (cameraController != null)
-            cameraController.Setup(new Vector3((width - 1) * 0.5f, GridCoord.TopY, (height - 1) * 0.5f), width, height);
+        if (cameraController == null) return;
+        cameraController.Setup(new Vector3((width - 1) * 0.5f, GridCoord.TopY, (height - 1) * 0.5f), width, height);
+        cameraController.canRotate = () => !IsBlockUnderCursor(); // 블록 위 우클릭 = 회수
     }
 
-    // 현재 stageSeed로 맵 재생성 (R키). 같은 시드 → 같은 맵.
+    // 현재 stageSeed로 맵·손패 재생성 (R키). 같은 시드 → 같은 맵, 같은 손패.
     public void ResetStage()
     {
         Grid = new GridData(width, height);
+        Field = new FlowField(width, height);
         excluded = StageGenerator.DefaultExcluded(Grid);
-        StageGenerator.Generate(Grid, stageSeed, excluded);
+        Hand.Generate(StageGenerator.Generate(Grid, stageSeed, excluded)); // 맵과 같은 난수 흐름
+        MazeBuilder.ResetState();
         Gold = initialGold;
         HeartHp = initialHeartHp;
         view.Build(Grid);
-        Debug.Log($"[Stage] seed={stageSeed} size={width}x{height} spawn={Grid.Spawn} heart={Grid.Heart}");
+        RecomputeField("리셋");
+        Debug.Log($"[Stage] seed={stageSeed} size={width}x{height} spawn={Grid.Spawn} heart={Grid.Heart} path={Field.DistAt(Grid.Spawn)}");
     }
 
-    // 새 랜덤 시드로 재생성 (SeedPanel '새 시드' 버튼)
-    public void NewSeed()
-    {
-        ApplySeed(Random.Range(0, 1000000));
-    }
+    public void NewSeed() { ApplySeed(Random.Range(0, 1000000)); }   // SeedPanel '새 시드'
+    public void ApplySeed(int seed) { stageSeed = seed; ResetStage(); } // SeedPanel 입력/적용
+    public void SelectPiece(PieceType type) { MazeBuilder.Select(type, Hand); } // 숫자키 1~7
 
-    // 지정한 시드로 재생성 (SeedPanel 입력칸/적용 버튼)
-    public void ApplySeed(int seed)
+    // 실제 그리드 기준 BFS 거리장·flow·최단 경로 재계산 (배치/회수/리셋 시)
+    void RecomputeField(string reason)
     {
-        stageSeed = seed;
-        ResetStage();
+        BfsFlowFieldSolver.Compute(Grid, Field);
+        Field.ExtractPath(Grid.Spawn, Grid.Heart, Path);
+        FieldVersion++;
+        FieldReason = reason;
     }
 
     void Update()
     {
-        Keyboard kb = Keyboard.current;
-        bool typing = UIInputGuard.IsTyping(); // 시드 입력 중에는 단축키 무시
-        if (kb != null && !typing && kb.rKey.wasPressedThisFrame) ResetStage();
-        UpdateHover();
-    }
+        if (HotkeyInput.ResetPressed()) ResetStage();
+        if (HotkeyInput.TryGetPieceKey(out PieceType piece)) SelectPiece(piece);
+        int rot = HotkeyInput.RotateDelta();
+        if (rot != 0) MazeBuilder.Rotate(rot);
 
-    // 마우스 → 타일. 카메라 이동/회전 중에는 숨김.
-    void UpdateHover()
-    {
-        Mouse mouse = Mouse.current;
-        bool dragging = cameraController != null && cameraController.IsDragging;
-        Vector2Int tile = Vector2Int.zero;
-        HasHover = mouse != null && cam != null && !dragging
-                   && GridCoord.ScreenToTile(cam, mouse.position.ReadValue(), Grid, out tile);
+        mouseInput.RecordPress(Grid, HasHover, HoverTile); // 호버 갱신 전 = 카메라와 같은 기준
+        HasHover = HoverPicker.Pick(cam, Grid, cameraController != null && cameraController.IsDragging, out Vector2Int tile);
         HoverTile = tile;
         view.SetHover(HasHover, HoverTile);
+
+        bool rightClicked = cameraController != null && cameraController.RightClickedThisFrame;
+        MazeClick click = mouseInput.Handle(Grid, Hand, MazeBuilder, HasHover, HoverTile, rightClicked, out string toast);
+        if (click != MazeClick.None) OnGridChanged(click == MazeClick.Placed ? "배치" : "회수");
+        if (toast != null) Toast?.Invoke(toast);
+        MazeBuilder.Tick(Grid, HasHover, HoverTile);
     }
+
+    void OnGridChanged(string reason) { RecomputeField(reason); view.Refresh(Grid); }
+    bool IsBlockUnderCursor() { return HasHover && Grid.TypeAt(HoverTile) == CellType.Block; }
 
     void OnDrawGizmos()
     {
         GridGizmos.Draw(Grid, excluded, HasHover, HoverTile);
+        FlowFieldGizmos.Draw(Field, Path);
     }
 }

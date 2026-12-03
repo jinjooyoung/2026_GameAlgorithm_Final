@@ -14,7 +14,11 @@ public class DebugHud : MonoBehaviour
     void Start()
     {
         if (gameManager == null) gameManager = FindAnyObjectByType<GameManager>();
-        if (text != null) text.richText = true; // 회색 키/섹션 제목 색 표시용
+        if (text != null)
+        {
+            text.richText = true;       // 회색 키/섹션 제목 색 표시용
+            text.raycastTarget = false; // HUD가 마우스를 가려 맵 호버가 끊기지 않도록
+        }
     }
 
     // GameManager.Update(호버 갱신) 이후에 읽도록 LateUpdate 사용

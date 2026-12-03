@@ -13,6 +13,7 @@ public struct Cell
     public CellType type;
     public int blockId; // 어느 테트로미노에 속하는지 (-1 = 없음), 회수용
     public int towerId; // 설치된 타워 id (-1 = 없음)
+    public PieceType piece; // Block일 때 테트로미노 종류 (색칠·회수 시 손패 반환용)
 
     public static Cell Make(CellType type)
     {

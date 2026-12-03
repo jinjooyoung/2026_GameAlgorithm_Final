@@ -64,6 +64,14 @@ public class GridData
         return (c.type == CellType.Wall || c.type == CellType.Block) && c.towerId < 0;
     }
 
+    // 같은 크기 그리드의 내용을 그대로 복사 (임시 판정 그리드 재사용용, 할당 없음)
+    public void CopyFrom(GridData other)
+    {
+        System.Array.Copy(other.cells, cells, cells.Length);
+        Spawn = other.Spawn;
+        Heart = other.Heart;
+    }
+
     // 깊은 복사본: BFS 임시 판정·솔버 탐색용 (실제 그리드를 건드리지 않기 위함)
     public GridData Clone()
     {

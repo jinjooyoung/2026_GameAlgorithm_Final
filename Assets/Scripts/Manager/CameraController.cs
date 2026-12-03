@@ -18,13 +18,14 @@ public class CameraController : MonoBehaviour
     public Vector3 focus;
     public float yaw, pitch = 60f, distance = 20f;
 
+    public System.Func<bool> canRotate; // 우클릭을 누른 순간 false면 회전 금지(블록 위 = 회수). GameManager가 설정
     public bool IsDragging => panning || rotating;     // 이동/회전 중이면 고스트·미리보기 숨김용
     public bool RightClickedThisFrame { get; private set; } // 5px 이하로 뗀 우클릭
 
     Camera cam;
     Vector3 homeFocus, boundsMin, boundsMax;
     float homeDistance;
-    bool panning, rightHeld, rotating;
+    bool panning, rightHeld, rotating, rotateLocked;
     Vector3 panAnchor;
     Vector2 rightStart;
 
@@ -85,10 +86,11 @@ public class CameraController : MonoBehaviour
         if (mouse.rightButton.wasPressedThisFrame && !overUI)
         {
             rightHeld = true; rotating = false; rightStart = pos;
+            rotateLocked = canRotate != null && !canRotate(); // 누른 지점 기준으로 판정
         }
         if (rightHeld && mouse.rightButton.isPressed)
         {
-            if (!rotating && (pos - rightStart).magnitude > dragThreshold) rotating = true;
+            if (!rotating && !rotateLocked && (pos - rightStart).magnitude > dragThreshold) rotating = true;
             if (rotating)
             {
                 Vector2 d = mouse.delta.ReadValue();

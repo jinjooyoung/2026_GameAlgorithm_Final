@@ -1,0 +1,46 @@
+using UnityEngine.InputSystem;
+
+// 키보드 단축키 읽기 (순수 C#, static). 입력칸 타이핑 중에는 모두 무시한다.
+// Phase별 사용 제한은 5단계에서 GameManager가 판단한다.
+public static class HotkeyInput
+{
+    static readonly Key[] SlotKeys =
+    {
+        Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6, Key.Digit7
+    };
+
+    static Keyboard Kb => UIInputGuard.IsTyping() ? null : Keyboard.current;
+
+    public static bool ResetPressed()
+    {
+        Keyboard kb = Kb;
+        return kb != null && kb.rKey.wasPressedThisFrame;
+    }
+
+    // Q = +1(반시계), E = -1(시계), 없음 = 0
+    public static int RotateDelta()
+    {
+        Keyboard kb = Kb;
+        if (kb == null) return 0;
+        if (kb.qKey.wasPressedThisFrame) return 1;
+        if (kb.eKey.wasPressedThisFrame) return -1;
+        return 0;
+    }
+
+    // 숫자키 1~7 → 고정 매핑 1 I / 2 O / 3 T / 4 S / 5 Z / 6 J / 7 L (PieceType enum 순서)
+    public static bool TryGetPieceKey(out PieceType type)
+    {
+        type = PieceType.I;
+        Keyboard kb = Kb;
+        if (kb == null) return false;
+        for (int i = 0; i < SlotKeys.Length; i++)
+        {
+            if (kb[SlotKeys[i]].wasPressedThisFrame)
+            {
+                type = (PieceType)i;
+                return true;
+            }
+        }
+        return false;
+    }
+}

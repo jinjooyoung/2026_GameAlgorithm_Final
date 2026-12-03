@@ -8,7 +8,7 @@ public class DebugHudFormatter
     const string Off = "#777777"; // 지금 사용할 수 없는 키 색
     const string Head = "#FFD54A"; // 섹션 제목 색
 
-    readonly StringBuilder sb = new StringBuilder(512);
+    readonly StringBuilder sb = new StringBuilder(768);
 
     public string Build(GameManager gm)
     {
@@ -16,7 +16,7 @@ public class DebugHudFormatter
         AppendStage(gm);
         AppendKeys();
         AppendState(gm);
-        AppendPath();
+        AppendPath(gm);
         AppendMonsters();
         AppendAlgorithm(gm);
         return sb.ToString();
@@ -34,7 +34,10 @@ public class DebugHudFormatter
     {
         Title("단축키");
         Key("R", "맵 리셋 (현재 시드)", true);
-        Key("Q / E", "블록 회전", false);
+        Key("1~7", "블록 선택 (1 I / 2 O / 3 T / 4 S / 5 Z / 6 J / 7 L)", true);
+        Key("Q / E", "블록 회전 (반시계 / 시계)", true);
+        Key("좌클릭", "블록 배치", true);
+        Key("우클릭", "선택 해제 / 블록 위: 회수", true);
         Key("Space", "미로 확정 / 전투 시작", false);
         Key("G", "BFS 거리·화살표 표시", false);
         Key("B", "[자동] 최적 미로 배치", false);
@@ -51,10 +54,14 @@ public class DebugHudFormatter
           .Append("  |  심장 HP ").Append(gm.HeartHp).Append('\n');
     }
 
-    void AppendPath()
+    // 경로 길이 = 간선 수 dist[spawn], 타일 수 = dist + 1
+    void AppendPath(GameManager gm)
     {
         Title("경로");
-        sb.Append(" 최단 경로 길이 dist[spawn] : -\n"); // 3단계(BFS)에서 연결
+        int len = gm.Field.DistAt(gm.Grid.Spawn);
+        sb.Append(" 최단 경로 길이 dist[spawn] : ");
+        if (len < 0) sb.Append("차단됨\n");
+        else sb.Append(len).Append("  (경로 타일 ").Append(gm.Path.Count).Append(")\n");
     }
 
     void AppendMonsters()
@@ -66,14 +73,21 @@ public class DebugHudFormatter
     void AppendAlgorithm(GameManager gm)
     {
         Title("알고리즘");
-        sb.Append(" Flow Field : -\n"); // 3단계에서 버전/갱신 시각 연결
+        sb.Append(" Flow Field : 갱신 ").Append(gm.FieldVersion).Append("회 (마지막: ").Append(gm.FieldReason)
+          .Append(")  |  BFS 방문 ").Append(gm.Field.VisitedCount).Append("칸\n");
         sb.Append(" 호버 타일 : ");
         if (gm.HasHover)
         {
             Vector2Int t = gm.HoverTile;
-            sb.Append('(').Append(t.x).Append(", ").Append(t.y).Append(") ").Append(gm.Grid.TypeAt(t));
+            sb.Append('(').Append(t.x).Append(", ").Append(t.y).Append(") ").Append(gm.Grid.TypeAt(t))
+              .Append("  dist ").Append(gm.Field.DistAt(t));
         }
         else sb.Append('-');
+        sb.Append("\n 고스트 판정 : ");
+        MazeBuilder mb = gm.MazeBuilder;
+        if (!mb.GhostVisible) sb.Append('-');
+        else if (mb.LastFit == FitResult.Ok) sb.Append("배치 가능 (배치 후 길이 ").Append(mb.PreviewLength).Append(')');
+        else sb.Append(mb.LastFit == FitResult.Blocked ? "경로 차단" : "겹침 / 범위 밖");
         sb.Append('\n');
     }
 
