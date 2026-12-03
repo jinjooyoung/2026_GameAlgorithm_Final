@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // 게임 전체의 중앙 파사드 (MonoBehaviour, 빈 오브젝트 "GameManager"에 부착).
-// 세부 기능(GridData, StageGenerator, Hand, MazeBuilder, BFS, 뷰들)은 서로 모르고, 여기서만 조율한다.
+// 세부 기능(GridData, StageGenerator, Hand, PhaseMachine, MazeMode, PathState, 뷰들)은 서로 모르고, 여기서만 조율한다.
 public class GameManager : MonoBehaviour
 {
     [Header("Grid")]
@@ -21,22 +21,21 @@ public class GameManager : MonoBehaviour
     public GridData Grid { get; private set; }
     public Hand Hand { get; private set; }
     public MazeBuilder MazeBuilder { get; private set; }
-    public FlowField Field { get; private set; }         // 확정된 실제 그리드의 BFS 플로우 필드
-    public List<Vector2Int> Path { get; } = new List<Vector2Int>(); // 현재 최단 경로 (ExtractPath)
-    public int FieldVersion { get; private set; }         // 필드 재계산 횟수
-    public string FieldReason { get; private set; } = "-"; // 마지막 재계산 사유
-    public int Gold { get; private set; }
-    public int HeartHp { get; private set; }
+    public PathState Paths { get; } = new PathState();     // BFS 필드·현재 경로·갱신 기록
+    public PlayerState Player { get; } = new PlayerState(); // 골드·심장 HP
     public bool HasHover { get; private set; }
     public Vector2Int HoverTile { get; private set; }
-    public event System.Action<string> Toast;              // ToastView가 구독
+    public GamePhase Phase => phases.Current;
     public bool OverlayVisible => pathVisualizer != null && pathVisualizer.OverlayVisible; // G키 상태(HUD)
+    public event System.Action<string> Toast;          // ToastView가 구독
+    public event System.Action<GamePhase> PhaseChanged; // PhaseUIController가 구독
 
+    readonly PhaseMachine phases = new PhaseMachine();
     GridView view;
     PathVisualizer pathVisualizer;
+    MazeModeController mazeMode;
     List<Vector2Int> excluded;
     Camera cam;
-    readonly MazeMouseInput mouseInput = new MazeMouseInput();
 
     void Start()
     {
@@ -47,61 +46,66 @@ public class GameManager : MonoBehaviour
         view = new GridView(transform, materials);
         pathVisualizer = new PathVisualizer(transform, materials, width, height); // ResetStage 전에 생성
         MazeBuilder = new MazeBuilder(new PieceGhostView(transform, materials));
+        mazeMode = new MazeModeController(MazeBuilder, pathVisualizer);
         Hand = new Hand();
+        phases.Changed += OnPhaseChanged;
         ResetStage();
         if (cameraController == null) return;
         cameraController.Setup(new Vector3((width - 1) * 0.5f, GridCoord.TopY, (height - 1) * 0.5f), width, height);
-        cameraController.canRotate = () => !IsBlockUnderCursor(); // 블록 위 우클릭 = 회수
+        cameraController.canRotate = () => !(phases.AllowsMazeEdit && IsBlockUnderCursor()); // 블록 위 우클릭 = 회수
     }
 
-    // 현재 stageSeed로 맵·손패 재생성 (R키). 같은 시드 → 같은 맵, 같은 손패.
+    // 현재 stageSeed로 맵·손패 재생성 (R키, 모든 Phase). 같은 시드 → 같은 맵, 같은 손패. Phase는 MazeBuild로.
     public void ResetStage()
     {
         Grid = new GridData(width, height);
-        Field = new FlowField(width, height);
+        Paths.Reset(width, height);
         excluded = StageGenerator.DefaultExcluded(Grid);
         Hand.Generate(StageGenerator.Generate(Grid, stageSeed, excluded)); // 맵과 같은 난수 흐름
         MazeBuilder.ResetState();
-        Gold = initialGold;
-        HeartHp = initialHeartHp;
+        Player.Reset(initialGold, initialHeartHp);
         view.Build(Grid);
         RecomputeField("리셋");
-        Debug.Log($"[Stage] seed={stageSeed} size={width}x{height} spawn={Grid.Spawn} heart={Grid.Heart} path={Field.DistAt(Grid.Spawn)}");
+        phases.Reset();
+        Debug.Log($"[Stage] seed={stageSeed} size={width}x{height} spawn={Grid.Spawn} heart={Grid.Heart} path={Paths.Field.DistAt(Grid.Spawn)}");
     }
 
     public void NewSeed() { ApplySeed(Random.Range(0, 1000000)); }   // SeedPanel '새 시드'
     public void ApplySeed(int seed) { stageSeed = seed; ResetStage(); } // SeedPanel 입력/적용
-    public void SelectPiece(PieceType type) { MazeBuilder.Select(type, Hand); } // 숫자키 1~7
+    public void AdvancePhase() { phases.TryAdvance(); }               // Space / Phase 전환 버튼
 
-    // 실제 그리드 기준 BFS 거리장·flow·최단 경로 재계산 (배치/회수/리셋 시)
+    // 실제 그리드 기준 BFS 재계산 (배치/회수/리셋 시) → 현재 경로 선 + G 오버레이 갱신
     void RecomputeField(string reason)
     {
-        BfsFlowFieldSolver.Compute(Grid, Field);
-        Field.ExtractPath(Grid.Spawn, Grid.Heart, Path);
-        FieldVersion++;
-        FieldReason = reason;
-        pathVisualizer.OnFieldChanged(Field, Path); // 현재 경로 선 + G 오버레이 갱신
+        Paths.Recompute(Grid, reason);
+        pathVisualizer.OnFieldChanged(Paths.Field, Paths.Path);
     }
 
     void Update()
     {
         if (HotkeyInput.ResetPressed()) ResetStage();
-        if (HotkeyInput.TryGetPieceKey(out PieceType piece)) SelectPiece(piece);
-        int rot = HotkeyInput.RotateDelta();
-        if (rot != 0) MazeBuilder.Rotate(rot);
+        if (HotkeyInput.AdvancePressed()) AdvancePhase();
         if (HotkeyInput.OverlayTogglePressed()) pathVisualizer.ToggleOverlay();
 
-        mouseInput.RecordPress(Grid, HasHover, HoverTile); // 호버 갱신 전 = 카메라와 같은 기준
+        bool maze = phases.AllowsMazeEdit;
+        if (maze) mazeMode.BeforeHover(Grid, HasHover, HoverTile); // 호버 갱신 전 = 카메라와 같은 기준
         HasHover = HoverPicker.Pick(cam, Grid, cameraController != null && cameraController.IsDragging, out Vector2Int tile);
         HoverTile = tile;
         view.SetHover(HasHover, HoverTile);
+        if (!maze) return; // 6단계: TowerBuild 처리 추가 예정
 
         bool rightClicked = cameraController != null && cameraController.RightClickedThisFrame;
-        MazeClick click = mouseInput.Handle(Grid, Hand, MazeBuilder, HasHover, HoverTile, rightClicked, out string toast);
-        if (click != MazeClick.None) OnGridChanged(click == MazeClick.Placed ? "배치" : "회수");
+        string changed = mazeMode.Update(Grid, Hand, HasHover, HoverTile, rightClicked, out string toast);
+        if (changed != null) OnGridChanged(changed);
         if (toast != null) Toast?.Invoke(toast);
-        MazeBuilder.Tick(Grid, HasHover, HoverTile);
-        pathVisualizer.UpdatePreview(Grid, MazeBuilder); // Tick 판정 결과로 노란 미리보기 선
+    }
+
+    // Phase 전환 시: MazeBuild 이탈이면 선택·고스트·미리보기 끄기, MazeBuild 외에는 블록 저채도
+    void OnPhaseChanged(GamePhase prev, GamePhase next)
+    {
+        if (next != GamePhase.MazeBuild) mazeMode.Suspend();
+        view.Refresh(Grid, next != GamePhase.MazeBuild && next != GamePhase.Init);
+        PhaseChanged?.Invoke(next);
     }
 
     void OnGridChanged(string reason) { RecomputeField(reason); view.Refresh(Grid); }
@@ -110,6 +114,6 @@ public class GameManager : MonoBehaviour
     void OnDrawGizmos()
     {
         GridGizmos.Draw(Grid, excluded, HasHover, HoverTile);
-        FlowFieldGizmos.Draw(Field, Path);
+        FlowFieldGizmos.Draw(Paths.Field, Paths.Path);
     }
 }

@@ -34,5 +34,6 @@ public class PathVisualizer
         else lines.HidePreview();
     }
 
+    public void HidePreview() { lines.HidePreview(); } // MazeBuild 이탈 시
     public void ToggleOverlay() { overlay.SetVisible(!overlay.Visible); }
 }

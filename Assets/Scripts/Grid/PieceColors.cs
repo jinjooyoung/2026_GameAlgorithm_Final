@@ -17,6 +17,13 @@ public static class PieceColors
 
     public static Color Of(PieceType t) { return Colors[(int)t]; }
 
+    // TowerBuild 이후 저채도 색 (기획서 9.5: HSV S×0.2, V×0.85) — 타워/몬스터가 블록 색에 묻히지 않게
+    public static Color Muted(PieceType t)
+    {
+        Color.RGBToHSV(Colors[(int)t], out float h, out float s, out float v);
+        return Color.HSVToRGB(h, s * 0.2f, v * 0.85f);
+    }
+
     // 리치 텍스트용 "#RRGGBB"
     public static string Hex(PieceType t) { return "#" + ColorUtility.ToHtmlStringRGB(Colors[(int)t]); }
 }

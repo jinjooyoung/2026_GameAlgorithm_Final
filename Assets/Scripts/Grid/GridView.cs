@@ -41,13 +41,13 @@ public class GridView
         Refresh(g);
     }
 
-    // 셀 타입에 맞게 색/심장 위치 갱신
-    public void Refresh(GridData g)
+    // 셀 타입에 맞게 색/심장 위치 갱신. muted = 블록을 저채도 색으로 (TowerBuild 이후)
+    public void Refresh(GridData g, bool muted = false)
     {
         for (int x = 0; x < g.Width; x++)
             for (int y = 0; y < g.Height; y++)
             {
-                Color c = ColorOf(g.Get(new Vector2Int(x, y)));
+                Color c = ColorOf(g.Get(new Vector2Int(x, y)), muted);
                 tiles[x, y].GetComponent<Renderer>().sharedMaterial = materials.Opaque(c);
             }
         heart.transform.position = GridCoord.TileToWorld(g.Heart, 0.9f);
@@ -67,10 +67,10 @@ public class GridView
         tiles = null;
     }
 
-    static Color ColorOf(Cell c)
+    static Color ColorOf(Cell c, bool muted)
     {
         if (c.type == CellType.Wall) return WallColor;
-        if (c.type == CellType.Block) return PieceColors.Of(c.piece); // 테트로미노 종류별 원색
+        if (c.type == CellType.Block) return muted ? PieceColors.Muted(c.piece) : PieceColors.Of(c.piece);
         return FloorColor; // Empty, Spawn, Heart 바닥은 회색
     }
 

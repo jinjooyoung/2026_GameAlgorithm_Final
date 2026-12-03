@@ -17,6 +17,13 @@ public static class HotkeyInput
         return kb != null && kb.rKey.wasPressedThisFrame;
     }
 
+    // Space = 다음 Phase (MazeBuild → TowerBuild → Battle)
+    public static bool AdvancePressed()
+    {
+        Keyboard kb = Kb;
+        return kb != null && kb.spaceKey.wasPressedThisFrame;
+    }
+
     // G = BFS 거리·화살표 오버레이 토글
     public static bool OverlayTogglePressed()
     {
