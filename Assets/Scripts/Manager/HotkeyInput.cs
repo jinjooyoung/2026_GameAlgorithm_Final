@@ -17,6 +17,13 @@ public static class HotkeyInput
         return kb != null && kb.rKey.wasPressedThisFrame;
     }
 
+    // G = BFS 거리·화살표 오버레이 토글
+    public static bool OverlayTogglePressed()
+    {
+        Keyboard kb = Kb;
+        return kb != null && kb.gKey.wasPressedThisFrame;
+    }
+
     // Q = +1(반시계), E = -1(시계), 없음 = 0
     public static int RotateDelta()
     {

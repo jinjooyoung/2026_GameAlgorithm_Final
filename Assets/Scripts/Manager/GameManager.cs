@@ -30,8 +30,10 @@ public class GameManager : MonoBehaviour
     public bool HasHover { get; private set; }
     public Vector2Int HoverTile { get; private set; }
     public event System.Action<string> Toast;              // ToastView가 구독
+    public bool OverlayVisible => pathVisualizer != null && pathVisualizer.OverlayVisible; // G키 상태(HUD)
 
     GridView view;
+    PathVisualizer pathVisualizer;
     List<Vector2Int> excluded;
     Camera cam;
     readonly MazeMouseInput mouseInput = new MazeMouseInput();
@@ -43,6 +45,7 @@ public class GameManager : MonoBehaviour
         if (randomSeedOnStart) stageSeed = Random.Range(0, 1000000);
         MaterialLibrary materials = new MaterialLibrary();
         view = new GridView(transform, materials);
+        pathVisualizer = new PathVisualizer(transform, materials, width, height); // ResetStage 전에 생성
         MazeBuilder = new MazeBuilder(new PieceGhostView(transform, materials));
         Hand = new Hand();
         ResetStage();
@@ -77,6 +80,7 @@ public class GameManager : MonoBehaviour
         Field.ExtractPath(Grid.Spawn, Grid.Heart, Path);
         FieldVersion++;
         FieldReason = reason;
+        pathVisualizer.OnFieldChanged(Field, Path); // 현재 경로 선 + G 오버레이 갱신
     }
 
     void Update()
@@ -85,6 +89,7 @@ public class GameManager : MonoBehaviour
         if (HotkeyInput.TryGetPieceKey(out PieceType piece)) SelectPiece(piece);
         int rot = HotkeyInput.RotateDelta();
         if (rot != 0) MazeBuilder.Rotate(rot);
+        if (HotkeyInput.OverlayTogglePressed()) pathVisualizer.ToggleOverlay();
 
         mouseInput.RecordPress(Grid, HasHover, HoverTile); // 호버 갱신 전 = 카메라와 같은 기준
         HasHover = HoverPicker.Pick(cam, Grid, cameraController != null && cameraController.IsDragging, out Vector2Int tile);
@@ -96,6 +101,7 @@ public class GameManager : MonoBehaviour
         if (click != MazeClick.None) OnGridChanged(click == MazeClick.Placed ? "배치" : "회수");
         if (toast != null) Toast?.Invoke(toast);
         MazeBuilder.Tick(Grid, HasHover, HoverTile);
+        pathVisualizer.UpdatePreview(Grid, MazeBuilder); // Tick 판정 결과로 노란 미리보기 선
     }
 
     void OnGridChanged(string reason) { RecomputeField(reason); view.Refresh(Grid); }

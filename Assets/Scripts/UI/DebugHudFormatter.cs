@@ -14,7 +14,7 @@ public class DebugHudFormatter
     {
         sb.Clear();
         AppendStage(gm);
-        AppendKeys();
+        AppendKeys(gm);
         AppendState(gm);
         AppendPath(gm);
         AppendMonsters();
@@ -30,7 +30,7 @@ public class DebugHudFormatter
     }
 
     // on=false 인 키는 회색. Phase 연동은 5단계에서 추가.
-    void AppendKeys()
+    void AppendKeys(GameManager gm)
     {
         Title("단축키");
         Key("R", "맵 리셋 (현재 시드)", true);
@@ -39,7 +39,7 @@ public class DebugHudFormatter
         Key("좌클릭", "블록 배치", true);
         Key("우클릭", "선택 해제 / 블록 위: 회수", true);
         Key("Space", "미로 확정 / 전투 시작", false);
-        Key("G", "BFS 거리·화살표 표시", false);
+        Key("G", gm.OverlayVisible ? "BFS 거리·화살표 표시 (켜짐)" : "BFS 거리·화살표 표시 (꺼짐)", true);
         Key("B", "[자동] 최적 미로 배치", false);
         Key("T", "[자동] 최적 타워 배치", false);
         Key("휠클릭 드래그", "화면 이동", true);
@@ -54,14 +54,21 @@ public class DebugHudFormatter
           .Append("  |  심장 HP ").Append(gm.HeartHp).Append('\n');
     }
 
-    // 경로 길이 = 간선 수 dist[spawn], 타일 수 = dist + 1
+    // 경로 길이 = 간선 수 dist[spawn], 타일 수 = dist + 1. 배치 가능 고스트가 있으면 "현재 N → 배치 후 M (+Δ)"
     void AppendPath(GameManager gm)
     {
         Title("경로");
         int len = gm.Field.DistAt(gm.Grid.Spawn);
         sb.Append(" 최단 경로 길이 dist[spawn] : ");
-        if (len < 0) sb.Append("차단됨\n");
-        else sb.Append(len).Append("  (경로 타일 ").Append(gm.Path.Count).Append(")\n");
+        if (len < 0) { sb.Append("차단됨\n"); return; }
+        sb.Append("현재 ").Append(len);
+        MazeBuilder mb = gm.MazeBuilder;
+        if (mb.GhostVisible && mb.LastFit == FitResult.Ok)
+        {
+            int delta = mb.PreviewLength - len;
+            sb.Append(" → 배치 후 ").Append(mb.PreviewLength).Append(" (").Append(delta >= 0 ? "+" : "").Append(delta).Append(')');
+        }
+        sb.Append("  (경로 타일 ").Append(gm.Path.Count).Append(")\n");
     }
 
     void AppendMonsters()
@@ -86,7 +93,7 @@ public class DebugHudFormatter
         sb.Append("\n 고스트 판정 : ");
         MazeBuilder mb = gm.MazeBuilder;
         if (!mb.GhostVisible) sb.Append('-');
-        else if (mb.LastFit == FitResult.Ok) sb.Append("배치 가능 (배치 후 길이 ").Append(mb.PreviewLength).Append(')');
+        else if (mb.LastFit == FitResult.Ok) sb.Append("배치 가능");
         else sb.Append(mb.LastFit == FitResult.Blocked ? "경로 차단" : "겹침 / 범위 밖");
         sb.Append('\n');
     }
