@@ -10,6 +10,7 @@ public class PhaseUIController : MonoBehaviour
     [SerializeField] GameObject mazeBuildGroup;    // MazeBuild에서만 보임 (손패 슬롯, 미로 완료 버튼 등)
     [SerializeField] GameObject towerBuildGroup;   // TowerBuild에서만 보임 (타워 버튼, 전투 시작 버튼 등)
     [SerializeField] GameObject battleGroup;       // Battle에서만 보임 (선택)
+    [SerializeField] GameObject blockUiGroup;      // MazeBuild + Battle에서 보임 (상단 보유량/블록 슬롯 UI, 8-1)
     [SerializeField] Button mazeDoneButton;        // "미로 배치 완료"
     [SerializeField] Button battleStartButton;     // "전투 시작"
 
@@ -40,6 +41,7 @@ public class PhaseUIController : MonoBehaviour
         SetActive(mazeBuildGroup, phase == GamePhase.MazeBuild);
         SetActive(towerBuildGroup, phase == GamePhase.TowerBuild);
         SetActive(battleGroup, phase == GamePhase.Battle);
+        SetActive(blockUiGroup, phase == GamePhase.MazeBuild || phase == GamePhase.Battle);
     }
 
     static void SetActive(GameObject go, bool active)

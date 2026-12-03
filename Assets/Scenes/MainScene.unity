@@ -600,6 +600,7 @@ MonoBehaviour:
   mazeBuildGroup: {fileID: 1058522324}
   towerBuildGroup: {fileID: 295625721}
   battleGroup: {fileID: 287018673}
+  blockUiGroup: {fileID: 590912188}
   mazeDoneButton: {fileID: 947240540}
   battleStartButton: {fileID: 839457209}
 --- !u!1 &309652071
@@ -950,6 +951,42 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9e27b2021f679f94ea9e7465f3ad4559, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PieceSlotView
+--- !u!1 &590912188
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 590912189}
+  m_Layer: 5
+  m_Name: BlockUIGroup
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &590912189
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 590912188}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 802349913}
+  m_Father: {fileID: 1808703005}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0.5, y: 0.5}
+  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 100, y: 100}
+  m_Pivot: {x: 0.5, y: 0.5}
 --- !u!1 &597596369
 GameObject:
   m_ObjectHideFlags: 0
@@ -1753,11 +1790,11 @@ RectTransform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 948344610}
-  m_Father: {fileID: 1058522325}
+  m_Father: {fileID: 590912189}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 1}
   m_AnchorMax: {x: 0.5, y: 1}
-  m_AnchoredPosition: {x: 0, y: 0}
+  m_AnchoredPosition: {x: 0, y: 490}
   m_SizeDelta: {x: 930, y: 160}
   m_Pivot: {x: 0.5, y: 1}
 --- !u!114 &802349914
@@ -2247,7 +2284,6 @@ RectTransform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 947240539}
-  - {fileID: 802349913}
   m_Father: {fileID: 1808703005}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
@@ -2984,6 +3020,7 @@ RectTransform:
   - {fileID: 787580003}
   - {fileID: 1629845032}
   - {fileID: 1305108660}
+  - {fileID: 590912189}
   - {fileID: 1058522325}
   - {fileID: 295625722}
   - {fileID: 287018674}

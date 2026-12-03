@@ -87,9 +87,7 @@ public class DebugHudFormatter
         else sb.Append('-');
         sb.Append("\n 고스트 판정 : ");
         MazeBuilder mb = gm.MazeBuilder;
-        if (!mb.GhostVisible) sb.Append('-');
-        else if (mb.LastFit == FitResult.Ok) sb.Append("배치 가능");
-        else sb.Append(mb.LastFit == FitResult.Blocked ? "경로 차단" : "겹침 / 범위 밖");
+        sb.Append(mb.GhostVisible ? PiecePlacement.Label(mb.LastFit) : "-"); // 전투 중: 몬스터 있음 / 몬스터 고립 포함
         sb.Append('\n');
         HudTowerSection.AppendVerdict(sb, gm); // 타워 판정 줄 (100줄 제한 분리)
     }

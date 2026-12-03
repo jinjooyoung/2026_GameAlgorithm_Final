@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // 게임 전체의 중앙 파사드 (MonoBehaviour, 빈 오브젝트 "GameManager"에 부착).
-// 세부 기능(GridData, StageGenerator, Hand, PhaseMachine, MazeMode, PathState, 뷰들)은 서로 모르고, 여기서만 조율한다.
+// 세부 기능(GridData, StageGenerator, PhaseMachine, MazeMode, PathState, 뷰들)은 서로 모르고, 여기서만 조율한다.
 public class GameManager : MonoBehaviour
 {
     [Header("Grid")]
@@ -19,9 +19,9 @@ public class GameManager : MonoBehaviour
     public CameraController cameraController;
 
     public GridData Grid { get; private set; }
-    public Hand Hand { get; private set; }
     public MazeBuilder MazeBuilder { get; private set; }
     public PathState Paths { get; } = new PathState();     // BFS 필드·현재 경로·갱신 기록
+    public RecomputeStats BattleRecompute { get; } = new RecomputeStats(); // 8-1: 전투 중 재계산 통계 (HUD)
     public PlayerState Player { get; } = new PlayerState(); // 골드·심장 HP
     public TowerRegistry Towers { get; } = new TowerRegistry(); // 설치된 타워 목록 (8단계 전투·10단계 T키)
     public TowerBuilder TowerBuilder { get; private set; }      // 타워 선택/설치/철거 (슬롯 UI·HUD가 읽음)
@@ -40,6 +40,7 @@ public class GameManager : MonoBehaviour
     PathVisualizer pathVisualizer;
     MazeModeController mazeMode;
     List<Vector2Int> excluded;
+    GridData battleSnapshot; // 8-1: 전투 진입 시점 그리드 (R/Backspace 시 전투 중 배치 블록 되돌림)
     Camera cam;
 
     void Start()
@@ -56,7 +57,6 @@ public class GameManager : MonoBehaviour
         TowerMode = new TowerModeController(TowerBuilder, new TowerPreviewView(transform, materials));
         Monsters = new MonsterSystem(new MonsterViewPool(transform, materials));
         Attack = new TowerAttackSystem();
-        Hand = new Hand();
         phases.Changed += OnPhaseChanged;
         ResetStage();
         if (cameraController == null) return;
@@ -66,12 +66,14 @@ public class GameManager : MonoBehaviour
                                             || (phases.AllowsTowerEdit && IsTowerUnderCursor()));
     }
 
-    // 현재 stageSeed로 맵·보유 블록 재생성 (Shift+R / MazeBuild의 R / 시드 변경). 같은 시드 → 같은 맵, 같은 보유량. 타워 전부 제거. Phase는 MazeBuild로.
+    // 현재 stageSeed로 맵 재생성 (Shift+R / MazeBuild의 R / 시드 변경). 같은 시드 → 같은 맵. 블록은 무제한. 타워 전부 제거. Phase는 MazeBuild로.
     public void ResetStage()
     {
         Grid = new GridData(width, height);
         Paths.Reset(width, height);
-        Hand.Generate(StageGenerator.Generate(Grid, stageSeed, out excluded)); // 스폰 2곳·심장과 같은 난수 흐름
+        StageGenerator.Generate(Grid, stageSeed, out excluded); // 스폰 2곳·심장 (시드 고정)
+        battleSnapshot = null;
+        BattleRecompute.Reset();
         MazeBuilder.ResetState();
         TowerBuilder.ResetState();
         Monsters.Clear();
@@ -83,9 +85,9 @@ public class GameManager : MonoBehaviour
     }
 
     // R: 현재 단계의 시작 상태로만 되돌림 (각 단계 진입 시 저장한 체크포인트 기준)
-    //  MazeBuild  → 블록 전부 회수·보유량 초기값 (= 전체 초기화와 동일, 단계 유지)
+    //  MazeBuild  → 블록 전부 회수 (= 전체 초기화와 동일, 단계 유지)
     //  TowerBuild → 타워 전부 철거·골드 복원, 블록 유지, 단계 유지
-    //  Battle/GameOver/Clear → 골드·HP 복원 후 전투 재시작 (블록·타워 유지) — 7·8단계에서 몬스터·웨이브 초기화 추가
+    //  Battle/GameOver/Clear → 전투 중 배치 블록 되돌림(전투 진입 시점 그리드) + 골드·HP 복원 후 전투 재시작 (타워 유지)
     public void ResetCurrentPhase()
     {
         switch (phases.Current)
@@ -99,6 +101,9 @@ public class GameManager : MonoBehaviour
             case GamePhase.Battle:
             case GamePhase.GameOver:
             case GamePhase.Clear:
+                RestoreBattleSnapshot();
+                view.Refresh(Grid, true);
+                BattleRecompute.Reset();
                 Player.RestoreCheckpoint(GamePhase.Battle);
                 phases.RestartBattle();
                 StartBattle(); // 몬스터 전부 풀로 반환 + 웨이브 1부터 + 공격 쿨다운 초기화
@@ -112,8 +117,8 @@ public class GameManager : MonoBehaviour
     }
 
     // Backspace: 이전 단계로 돌아가기
-    //  Battle/GameOver/Clear → TowerBuild : 몬스터 제거(단계 전환 시 자동), 골드·HP = 전투 진입 시점(처치 보상 취소), 블록·타워 유지
-    //  TowerBuild → MazeBuild : 타워 전부 철거, 골드 = 타워 배치 진입 시점(전액 복구), 블록·보유량 유지(재배치·회수 가능)
+    //  Battle/GameOver/Clear → TowerBuild : 몬스터 제거(단계 전환 시 자동), 골드·HP = 전투 진입 시점(처치 보상 취소), 전투 중 배치 블록 되돌림, 타워 유지
+    //  TowerBuild → MazeBuild : 타워 전부 철거, 골드 = 타워 배치 진입 시점(전액 복구), 블록 유지(재배치·회수 가능)
     public void GoBackPhase()
     {
         GamePhase current = phases.Current;
@@ -127,6 +132,7 @@ public class GameManager : MonoBehaviour
         }
         else if (current == GamePhase.Battle || current == GamePhase.GameOver || current == GamePhase.Clear)
         {
+            RestoreBattleSnapshot();
             Player.RestoreCheckpoint(GamePhase.Battle);
             phases.TryGoBack();
             Toast?.Invoke("타워 배치 단계로 돌아갑니다");
@@ -152,6 +158,15 @@ public class GameManager : MonoBehaviour
         pathVisualizer.OnFieldChanged(Paths.Field, Paths.Routes);
     }
 
+    // 8-1: 전투 진입 시점 그리드로 복원 (전투 중 배치한 블록 제거) → BFS 재계산
+    void RestoreBattleSnapshot()
+    {
+        if (battleSnapshot == null) return;
+        Grid = battleSnapshot.Clone();
+        MazeBuilder.Invalidate();
+        RecomputeField("전투 복원");
+    }
+
     void Update()
     {
         if (HotkeyInput.BackPressed()) GoBackPhase();             // Backspace
@@ -162,8 +177,9 @@ public class GameManager : MonoBehaviour
 
         bool maze = phases.AllowsMazeEdit;
         bool tower = phases.AllowsTowerEdit;
+        bool battle = phases.Current == GamePhase.Battle;
         // 호버 갱신 전 = 카메라 canRotate와 같은 기준으로 우클릭 누른 지점 기록
-        if (maze) mazeMode.BeforeHover(Grid, HasHover, HoverTile);
+        if (maze || battle) mazeMode.BeforeHover(Grid, HasHover, HoverTile);
         else if (tower) TowerMode.BeforeHover(Grid, HasHover, HoverTile);
         HasHover = HoverPicker.Pick(cam, Grid, cameraController != null && cameraController.IsDragging, out Vector2Int tile);
         HoverTile = tile;
@@ -173,17 +189,24 @@ public class GameManager : MonoBehaviour
         string toast = null;
         if (maze)
         {
-            string changed = mazeMode.Update(Grid, Hand, HasHover, HoverTile, rightClicked, out toast);
+            string changed = mazeMode.Update(Grid, HasHover, HoverTile, rightClicked, false, out toast);
             if (changed != null) OnGridChanged(changed);
         }
         else if (tower)
         {
             TowerMode.Update(Grid, Player, HasHover, HoverTile, rightClicked, out toast); // 타워는 경로 영향 없음 → BFS 재계산 없음
         }
-        else if (phases.Current == GamePhase.Battle)
+        else if (battle)
         {
-            // 전투 중 플로우 필드는 고정(기획서 5.3) — 몬스터는 Paths.Field만 조회
-            // 순서: 스폰·이동·심장 피해 → 타워 공격(피해·넉백·처치) → 뷰 동기화 → 종료 판정 (결과 팝업은 ResultPopup)
+            // 8-1: 전투 중 블록 배치 → 역방향 BFS 1회 재계산 → 모든 몬스터가 같은 Paths.Field를 즉시 참조 (개별 경로 탐색 없음)
+            string placed = mazeMode.Update(Grid, HasHover, HoverTile, rightClicked, true, out toast);
+            if (placed != null)
+            {
+                RecomputeField("전투 중 배치");
+                view.Refresh(Grid, true);
+                BattleRecompute.Record(Paths.Field.VisitedCount, Monsters.AliveCount);
+            }
+            // 순서: (블록 배치) → 스폰·이동·심장 피해 → 타워 공격(피해·넉백·처치) → 뷰 동기화 → 종료 판정 (결과 팝업은 ResultPopup)
             float dt = Time.deltaTime;
             Monsters.Step(dt, Paths.Field, Grid, Player);
             Attack.Tick(dt, Towers, Monsters, Grid, Paths.Field, Player);
@@ -201,10 +224,17 @@ public class GameManager : MonoBehaviour
     {
         // 체크포인트는 '앞으로 진행'할 때만 저장 (Backspace로 돌아올 때 덮어쓰지 않도록)
         if (prev == GamePhase.MazeBuild && next == GamePhase.TowerBuild) Player.SaveCheckpoint(GamePhase.TowerBuild);
-        if (prev == GamePhase.TowerBuild && next == GamePhase.Battle) Player.SaveCheckpoint(GamePhase.Battle);
+        if (prev == GamePhase.TowerBuild && next == GamePhase.Battle)
+        {
+            Player.SaveCheckpoint(GamePhase.Battle);
+            battleSnapshot = Grid.Clone(); // 8-1: 전투 중 배치 블록 되돌림용
+            BattleRecompute.Reset();
+        }
         if (next == GamePhase.Battle) StartBattle();                                      // 전투 진입 → 웨이브 1 시작
         else if (next != GamePhase.GameOver && next != GamePhase.Clear) Monsters.Clear(); // 게임오버·클리어는 그 자리에 정지
-        if (next != GamePhase.MazeBuild) mazeMode.Suspend();
+        if (next != GamePhase.MazeBuild && next != GamePhase.Battle) mazeMode.Suspend(); // 8-1: 전투 중에도 블록 선택 유지
+        if (next == GamePhase.Battle) MazeBuilder.SetBattleContext(Monsters.Agents);     // 몬스터 점유·고립 검사 활성화
+        else MazeBuilder.ClearBattleContext();
         if (next != GamePhase.TowerBuild) TowerMode.Suspend();
         view.Refresh(Grid, next != GamePhase.MazeBuild && next != GamePhase.Init);
         PhaseChanged?.Invoke(next);

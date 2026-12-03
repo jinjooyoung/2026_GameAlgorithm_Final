@@ -11,17 +11,21 @@ public static class HudKeySection
     {
         bool maze = gm.Phase == GamePhase.MazeBuild;
         bool tower = gm.Phase == GamePhase.TowerBuild;
+        bool battle = gm.Phase == GamePhase.Battle;
+        bool blocks = maze || battle; // 8-1: 전투 중에도 블록 배치 가능 (회수는 MazeBuild만)
+        string leftDesc = tower ? "타워 설치" : battle ? "블록 배치 (전투 중, 경로 실시간 갱신)" : "블록 배치";
+        string rightDesc = tower ? "선택 해제 / 타워 위: 철거" : battle ? "선택 해제 (전투 중 회수 불가)" : "선택 해제 / 블록 위: 회수";
         string space = maze ? "미로 확정 → 타워 단계" : tower ? "전투 시작" : "미로 확정 / 전투 시작";
         string overlay = gm.OverlayVisible ? "BFS 거리·화살표 표시 (켜짐)" : "BFS 거리·화살표 표시 (꺼짐)";
 
         Key(sb, offColor, "R", ResetDesc(gm.Phase), true);
         Key(sb, offColor, "Shift+R", "전체 초기화 (현재 시드, 미로 배치부터)", true);
         Key(sb, offColor, "Backspace", BackDesc(gm.Phase), !maze && gm.Phase != GamePhase.Init);
-        Key(sb, offColor, "1~7", "블록 선택 (1 I / 2 O / 3 T / 4 S / 5 Z / 6 J / 7 L)", maze);
+        Key(sb, offColor, "1~7", "블록 선택 (1 I / 2 O / 3 T / 4 S / 5 Z / 6 J / 7 L, 무제한)", blocks);
         Key(sb, offColor, "1~3", "타워 선택 (" + TowerKeys + ")", tower);
-        Key(sb, offColor, "Q / E", "블록 회전 (반시계 / 시계)", maze);
-        Key(sb, offColor, "좌클릭", tower ? "타워 설치" : "블록 배치", maze || tower);
-        Key(sb, offColor, "우클릭", tower ? "선택 해제 / 타워 위: 철거" : "선택 해제 / 블록 위: 회수", maze || tower);
+        Key(sb, offColor, "Q / E", "블록 회전 (반시계 / 시계)", blocks);
+        Key(sb, offColor, "좌클릭", leftDesc, blocks || tower);
+        Key(sb, offColor, "우클릭", rightDesc, blocks || tower);
         Key(sb, offColor, "Space", space, maze || tower);
         Key(sb, offColor, "G", overlay, true);
         Key(sb, offColor, "B", "[자동] 최적 미로 배치 (예정)", false);

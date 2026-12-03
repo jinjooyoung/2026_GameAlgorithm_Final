@@ -29,5 +29,18 @@ public static class HudPathSection
             }
             sb.Append("  (타일 ").Append(len + 1).Append(")\n");
         }
+        AppendBattleRecompute(sb, gm);
+    }
+
+    // 8-1: 전투 중 블록 배치 시 재계산 비교 — 플로우 필드 BFS 1회 vs 정방향이었다면 몬스터 수만큼
+    static void AppendBattleRecompute(StringBuilder sb, GameManager gm)
+    {
+        if (gm.Phase != GamePhase.Battle && gm.Phase != GamePhase.GameOver && gm.Phase != GamePhase.Clear) return;
+        RecomputeStats r = gm.BattleRecompute;
+        sb.Append(" 전투 중 재계산 ").Append(r.Count).Append("회");
+        if (r.Count > 0)
+            sb.Append("  ·  마지막: BFS 1회(방문 ").Append(r.LastVisited).Append("칸) → 몬스터 ").Append(r.LastMonsters)
+              .Append("마리 경로 재탐색 0회  ·  정방향이었다면 누적 ").Append(r.ForwardEquivalent).Append("회");
+        sb.Append('\n');
     }
 }
