@@ -8,7 +8,7 @@ public static class FlowFieldGizmos
     static readonly Color Near = new Color(0.1f, 0.45f, 1f, 1f);
     static readonly Color Far = new Color(0.6f, 0.85f, 1f, 0.5f);
 
-    public static void Draw(FlowField f, List<Vector2Int> path)
+    public static void Draw(FlowField f, List<List<Vector2Int>> routes)
     {
         if (f == null) return;
         int max = 1;
@@ -28,10 +28,11 @@ public static class FlowFieldGizmos
                 Arrow(center - dir * 0.25f, center + dir * 0.35f, dir);
             }
 
-        if (path == null) return;
-        Gizmos.color = Color.yellow;
-        for (int i = 0; i + 1 < path.Count; i++)
-            Gizmos.DrawLine(GridCoord.TileToWorld(path[i], h + 0.05f), GridCoord.TileToWorld(path[i + 1], h + 0.05f));
+        if (routes == null) return;
+        Gizmos.color = Color.yellow; // 스폰별 현재 최단 경로
+        foreach (List<Vector2Int> path in routes)
+            for (int i = 0; i + 1 < path.Count; i++)
+                Gizmos.DrawLine(GridCoord.TileToWorld(path[i], h + 0.05f), GridCoord.TileToWorld(path[i + 1], h + 0.05f));
     }
 
     static void Arrow(Vector3 from, Vector3 tip, Vector3 dir)

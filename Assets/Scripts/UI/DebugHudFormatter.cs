@@ -41,7 +41,8 @@ public class DebugHudFormatter
         Title("게임 상태");
         sb.Append(" Phase ").Append(PhaseLabel(gm.Phase)).Append("  |  웨이브 ").Append(HudMonsterSection.WaveLabel(gm))
           .Append("  |  골드 ").Append(gm.Player.Gold)
-          .Append("  |  심장 HP ").Append(gm.Player.HeartHp).Append("  |  타워 ").Append(gm.Towers.Count).Append("개\n");
+          .Append("  |  심장 HP ").Append(gm.Player.HeartHp).Append("  |  타워 ").Append(gm.Towers.Count).Append("개")
+          .Append("  |  처치 ").Append(gm.Monsters.KillCount).Append("  |  넉백 ").Append(gm.Attack.KnockbackCount).Append('\n');
     }
 
     static string PhaseLabel(GamePhase p)
@@ -57,21 +58,11 @@ public class DebugHudFormatter
         }
     }
 
-    // 경로 길이 = 간선 수 dist[spawn], 타일 수 = dist + 1. 배치 가능 고스트가 있으면 "현재 N → 배치 후 M (+Δ)"
+    // 스폰별 최단 경로 길이 dist[spawn] (+ 배치 후 길이) — HudPathSection (100줄 제한 분리)
     void AppendPath(GameManager gm)
     {
-        Title("경로");
-        int len = gm.Paths.Field.DistAt(gm.Grid.Spawn);
-        sb.Append(" 최단 경로 길이 dist[spawn] : ");
-        if (len < 0) { sb.Append("차단됨\n"); return; }
-        sb.Append("현재 ").Append(len);
-        MazeBuilder mb = gm.MazeBuilder;
-        if (mb.GhostVisible && mb.LastFit == FitResult.Ok)
-        {
-            int delta = mb.PreviewLength - len;
-            sb.Append(" → 배치 후 ").Append(mb.PreviewLength).Append(" (").Append(delta >= 0 ? "+" : "").Append(delta).Append(')');
-        }
-        sb.Append("  (경로 타일 ").Append(gm.Paths.Path.Count).Append(")\n");
+        Title("경로 (스폰별 dist[spawn], BFS 1회 공유)");
+        HudPathSection.Append(sb, gm);
     }
 
     // 웨이브 진행 + 몬스터별 현재 소속 타일 dist (심장 가까운 순 최대 8줄) — HudMonsterSection (100줄 제한 분리)

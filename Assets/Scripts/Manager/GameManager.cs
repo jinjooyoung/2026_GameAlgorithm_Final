@@ -26,7 +26,8 @@ public class GameManager : MonoBehaviour
     public TowerRegistry Towers { get; } = new TowerRegistry(); // 설치된 타워 목록 (8단계 전투·10단계 T키)
     public TowerBuilder TowerBuilder { get; private set; }      // 타워 선택/설치/철거 (슬롯 UI·HUD가 읽음)
     public TowerModeController TowerMode { get; private set; }  // TowerBuild 입력·프리뷰
-    public MonsterSystem Monsters { get; private set; }         // 전투 몬스터·웨이브 (HUD·8단계 타워 타깃이 읽음)
+    public MonsterSystem Monsters { get; private set; }         // 전투 몬스터·웨이브 (HUD·타워 타깃이 읽음)
+    public TowerAttackSystem Attack { get; private set; }       // 타워 공격·넉백 (8단계)
     public bool HasHover { get; private set; }
     public Vector2Int HoverTile { get; private set; }
     public GamePhase Phase => phases.Current;
@@ -54,6 +55,7 @@ public class GameManager : MonoBehaviour
         TowerBuilder = new TowerBuilder(Towers, new TowerViewSet(transform, materials));
         TowerMode = new TowerModeController(TowerBuilder, new TowerPreviewView(transform, materials));
         Monsters = new MonsterSystem(new MonsterViewPool(transform, materials));
+        Attack = new TowerAttackSystem();
         Hand = new Hand();
         phases.Changed += OnPhaseChanged;
         ResetStage();
@@ -69,8 +71,7 @@ public class GameManager : MonoBehaviour
     {
         Grid = new GridData(width, height);
         Paths.Reset(width, height);
-        excluded = StageGenerator.DefaultExcluded(Grid);
-        Hand.Generate(StageGenerator.Generate(Grid, stageSeed, excluded)); // 맵과 같은 난수 흐름
+        Hand.Generate(StageGenerator.Generate(Grid, stageSeed, out excluded)); // 스폰 2곳·심장과 같은 난수 흐름
         MazeBuilder.ResetState();
         TowerBuilder.ResetState();
         Monsters.Clear();
@@ -78,7 +79,7 @@ public class GameManager : MonoBehaviour
         view.Build(Grid);
         RecomputeField("리셋");
         phases.Reset();
-        Debug.Log($"[Stage] seed={stageSeed} size={width}x{height} spawn={Grid.Spawn} heart={Grid.Heart} path={Paths.Field.DistAt(Grid.Spawn)}");
+        Debug.Log($"[Stage] seed={stageSeed} size={width}x{height} spawns={string.Join(",", Grid.Spawns)} heart={Grid.Heart}");
     }
 
     // R: 현재 단계의 시작 상태로만 되돌림 (각 단계 진입 시 저장한 체크포인트 기준)
@@ -100,7 +101,7 @@ public class GameManager : MonoBehaviour
             case GamePhase.Clear:
                 Player.RestoreCheckpoint();
                 phases.RestartBattle();
-                Monsters.Begin(); // 몬스터 전부 풀로 반환 + 웨이브 1부터
+                StartBattle(); // 몬스터 전부 풀로 반환 + 웨이브 1부터 + 공격 쿨다운 초기화
                 Toast?.Invoke("전투를 다시 시작합니다");
                 break;
             default:
@@ -125,7 +126,7 @@ public class GameManager : MonoBehaviour
     void RecomputeField(string reason)
     {
         Paths.Recompute(Grid, reason);
-        pathVisualizer.OnFieldChanged(Paths.Field, Paths.Path);
+        pathVisualizer.OnFieldChanged(Paths.Field, Paths.Routes);
     }
 
     void Update()
@@ -158,9 +159,14 @@ public class GameManager : MonoBehaviour
         else if (phases.Current == GamePhase.Battle)
         {
             // 전투 중 플로우 필드는 고정(기획서 5.3) — 몬스터는 Paths.Field만 조회
-            BattleResult result = Monsters.Tick(Time.deltaTime, Paths.Field, Grid, Player);
-            if (result == BattleResult.GameOver) { phases.EndGame(false); toast = "게임오버"; }
-            else if (result == BattleResult.Clear) { phases.EndGame(true); toast = "클리어!"; }
+            // 순서: 스폰·이동·심장 피해 → 타워 공격(피해·넉백·처치) → 뷰 동기화 → 종료 판정 (결과 팝업은 ResultPopup)
+            float dt = Time.deltaTime;
+            Monsters.Step(dt, Paths.Field, Grid, Player);
+            Attack.Tick(dt, Towers, Monsters, Grid, Paths.Field, Player);
+            Monsters.SyncViews(cam != null ? cam.transform.rotation : Quaternion.identity);
+            BattleResult result = Monsters.Evaluate(Player);
+            if (result == BattleResult.GameOver) phases.EndGame(false);
+            else if (result == BattleResult.Clear) phases.EndGame(true);
         }
         if (toast != null) Toast?.Invoke(toast);
     }
@@ -170,7 +176,7 @@ public class GameManager : MonoBehaviour
     void OnPhaseChanged(GamePhase prev, GamePhase next)
     {
         if (next == GamePhase.TowerBuild || next == GamePhase.Battle) Player.SaveCheckpoint();
-        if (next == GamePhase.Battle) Monsters.Begin();                                   // 전투 진입 → 웨이브 1 시작
+        if (next == GamePhase.Battle) StartBattle();                                      // 전투 진입 → 웨이브 1 시작
         else if (next != GamePhase.GameOver && next != GamePhase.Clear) Monsters.Clear(); // 게임오버·클리어는 그 자리에 정지
         if (next != GamePhase.MazeBuild) mazeMode.Suspend();
         if (next != GamePhase.TowerBuild) TowerMode.Suspend();
@@ -179,14 +185,16 @@ public class GameManager : MonoBehaviour
     }
 
     void OnGridChanged(string reason) { RecomputeField(reason); view.Refresh(Grid); }
+    void StartBattle() { Monsters.Begin(); Attack.Reset(); }
     bool IsBlockUnderCursor() { return HasHover && Grid.TypeAt(HoverTile) == CellType.Block; }
     bool IsTowerUnderCursor() { return HasHover && Grid.Get(HoverTile).towerId >= 0; }
 
     void OnDrawGizmos()
     {
         GridGizmos.Draw(Grid, excluded, HasHover, HoverTile);
-        FlowFieldGizmos.Draw(Paths.Field, Paths.Path);
+        FlowFieldGizmos.Draw(Paths.Field, Paths.Routes);
         TowerGizmos.Draw(Towers); // 설치된 타워 사거리 (지침 2-4)
         MonsterGizmos.Draw(Monsters, Paths.Field); // 몬스터 소속 타일 + 다음 타일 방향
+        CombatGizmos.Draw(Towers, Attack);         // 타워 → 현재 타깃 선 (8단계)
     }
 }

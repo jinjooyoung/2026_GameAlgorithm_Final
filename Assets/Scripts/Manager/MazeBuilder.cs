@@ -21,7 +21,7 @@ public class MazeBuilder
     public int Rotation { get; private set; }
     public bool GhostVisible { get; private set; }
     public FitResult LastFit { get; private set; }
-    public int PreviewLength => validator.PreviewLength;   // 배치 후 dist[spawn] (4단계 미리보기)
+    public int[] PreviewLengths => validator.PreviewLengths; // 스폰별 배치 후 dist[spawn] (Spawns 순서)
     public FlowField PreviewField => validator.PreviewField; // 배치 후 임시 필드 (4단계 미리보기)
 
     public MazeBuilder(PieceGhostView ghost) { this.ghost = ghost; }

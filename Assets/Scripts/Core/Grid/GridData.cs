@@ -6,7 +6,7 @@ public class GridData
 {
     public readonly int Width;
     public readonly int Height;
-    public Vector2Int Spawn;
+    public Vector2Int[] Spawns = new Vector2Int[0]; // 활성 스폰 지점들 (8단계: 상하좌우 중앙 후보 중 2곳)
     public Vector2Int Heart;
 
     readonly Cell[,] cells;
@@ -68,7 +68,7 @@ public class GridData
     public void CopyFrom(GridData other)
     {
         System.Array.Copy(other.cells, cells, cells.Length);
-        Spawn = other.Spawn;
+        Spawns = other.Spawns; // 스테이지 동안 바뀌지 않으므로 배열 공유
         Heart = other.Heart;
     }
 
@@ -77,7 +77,7 @@ public class GridData
     {
         GridData g = new GridData(Width, Height);
         System.Array.Copy(cells, g.cells, cells.Length);
-        g.Spawn = Spawn;
+        g.Spawns = Spawns;
         g.Heart = Heart;
         return g;
     }

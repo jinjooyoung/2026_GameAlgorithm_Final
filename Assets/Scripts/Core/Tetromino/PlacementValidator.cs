@@ -1,23 +1,25 @@
 using System.Collections.Generic;
 
 // 테트로미노 배치 판정 (순수 C#). 기획서 4.3의 1)~3)단계.
-// 1) 범위/겹침 → 2) 임시 복사본 그리드에 Block 반영 → 3) BFS로 Spawn 도달 여부 확인.
-// 실제 그리드는 절대 수정하지 않는다.
+// 1) 범위/겹침 → 2) 임시 복사본 그리드에 Block 반영 → 3) 심장에서 BFS 1회 → 활성 스폰 전부 도달 여부 확인.
+// 스폰이 여러 개여도 역방향 BFS는 1회면 충분하다(모든 스폰이 같은 필드를 공유). 실제 그리드는 수정하지 않는다.
 public class PlacementValidator
 {
     GridData scratch;       // 재사용하는 임시 복사본 그리드
     FlowField scratchField; // 임시 그리드의 BFS 결과
 
-    // 마지막 판정이 BFS까지 갔을 때의 임시 필드 (4단계 경로 미리보기용)
+    // 마지막 판정이 BFS까지 갔을 때의 임시 필드 (경로 미리보기용)
     public FlowField PreviewField => scratchField;
 
-    // 마지막 판정의 배치 후 경로 길이 dist[spawn] (BFS 전 실패/차단이면 -1)
-    public int PreviewLength { get; private set; } = -1;
+    // 마지막 판정의 스폰별 배치 후 경로 길이 dist[spawn] (Spawns 순서, BFS 전 실패/차단이면 -1)
+    public int[] PreviewLengths { get; private set; } = new int[0];
 
     public FitResult Validate(GridData grid, List<UnityEngine.Vector2Int> cells)
     {
-        PreviewLength = -1;
-        FitResult fit = PiecePlacement.CheckFit(grid, cells, StageGenerator.EntranceFront(grid));
+        if (PreviewLengths.Length != grid.Spawns.Length) PreviewLengths = new int[grid.Spawns.Length];
+        for (int i = 0; i < PreviewLengths.Length; i++) PreviewLengths[i] = -1;
+
+        FitResult fit = PiecePlacement.CheckFit(grid, cells, StageGenerator.EntranceFronts(grid));
         if (fit != FitResult.Ok) return fit;
 
         EnsureScratch(grid);
@@ -25,8 +27,13 @@ public class PlacementValidator
         foreach (UnityEngine.Vector2Int p in cells) scratch.SetType(p, CellType.Block);
         BfsFlowFieldSolver.Compute(scratch, scratchField);
 
-        PreviewLength = scratchField.DistAt(grid.Spawn);
-        return PreviewLength < 0 ? FitResult.Blocked : FitResult.Ok;
+        bool blocked = false; // 스폰 중 하나라도 도달 불가면 차단
+        for (int i = 0; i < grid.Spawns.Length; i++)
+        {
+            PreviewLengths[i] = scratchField.DistAt(grid.Spawns[i]);
+            if (PreviewLengths[i] < 0) blocked = true;
+        }
+        return blocked ? FitResult.Blocked : FitResult.Ok;
     }
 
     void EnsureScratch(GridData g)

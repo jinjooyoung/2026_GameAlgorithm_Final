@@ -4,7 +4,7 @@ using UnityEngine.Rendering;
 
 // 몬스터 3D 뷰 풀 (순수 C#). 슬롯 i = MonsterAgent.id 인 Capsule을 재사용한다.
 // 구조: 루트(피벗 = 바닥, 타일 윗면 y=0.5) └ Capsule(크기 s, 중심 y = s) → 크기가 달라도 바닥 아래로 꺼지지 않음.
-// 종류별 색/크기: 기본 회색 1.0 / 빠른 노랑 0.7 / 탱크 빨강 1.3
+// 종류별 색/크기: 기본 회색 1.0 / 빠른 노랑 0.7 / 탱크 빨강 1.3. 머리 위에 체력바(MonsterHealthBar).
 public class MonsterViewPool
 {
     static readonly Color[] Colors =
@@ -19,6 +19,7 @@ public class MonsterViewPool
     readonly MaterialLibrary materials;
     readonly List<Transform> roots = new List<Transform>();
     readonly List<Transform> bodies = new List<Transform>();
+    readonly List<MonsterHealthBar> bars = new List<MonsterHealthBar>();
 
     public MonsterViewPool(Transform parent, MaterialLibrary materials)
     {
@@ -27,8 +28,8 @@ public class MonsterViewPool
         root.SetParent(parent, false);
     }
 
-    // 활성 몬스터만 표시하고 위치·종류 외형을 맞춘다
-    public void Sync(IReadOnlyList<MonsterAgent> agents)
+    // 활성 몬스터만 표시하고 위치·종류 외형·체력바를 맞춘다 (체력바는 카메라를 향함)
+    public void Sync(IReadOnlyList<MonsterAgent> agents, Quaternion cameraRotation)
     {
         for (int i = 0; i < agents.Count; i++)
         {
@@ -43,6 +44,7 @@ public class MonsterViewPool
             bodies[i].localPosition = new Vector3(0f, s, 0f); // Capsule 높이 2s → 바닥에 붙음
             bodies[i].GetComponent<Renderer>().sharedMaterial = materials.Opaque(Colors[(int)a.type]);
             roots[i].position = new Vector3(a.pos.x * GridCoord.CellSize, GridCoord.TopY, a.pos.y * GridCoord.CellSize);
+            bars[i].Set(2f * s + 0.3f, (float)a.hp / a.maxHp, cameraRotation); // 머리 위 0.3
         }
     }
 
@@ -65,6 +67,7 @@ public class MonsterViewPool
             r.SetActive(false);
             roots.Add(r.transform);
             bodies.Add(body.transform);
+            bars.Add(new MonsterHealthBar(r.transform, materials));
         }
     }
 }

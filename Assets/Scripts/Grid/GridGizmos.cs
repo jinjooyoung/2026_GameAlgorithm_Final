@@ -27,9 +27,9 @@ public static class GridGizmos
                 Gizmos.DrawCube(GridCoord.TileToWorld(p, GridCoord.TopY + 0.02f), flat);
         }
 
-        // Spawn(초록) / Heart(주황)
+        // 활성 Spawn들(초록) / Heart(주황)
         Gizmos.color = Color.green;
-        Gizmos.DrawSphere(GridCoord.TileToWorld(g.Spawn, 1f), 0.3f);
+        foreach (Vector2Int s in g.Spawns) Gizmos.DrawSphere(GridCoord.TileToWorld(s, 1f), 0.3f);
         Gizmos.color = new Color(1f, 0.55f, 0f);
         Gizmos.DrawWireSphere(GridCoord.TileToWorld(g.Heart, 1f), 0.5f);
 

@@ -17,9 +17,9 @@ public static class MonsterData
 
     static readonly MonsterStats[] Table =
     {
-        new MonsterStats { name = "기본", hp = 30,  speed = 2.0f, reward = 10, heartDamage = 1 },
-        new MonsterStats { name = "빠른", hp = 20,  speed = 3.5f, reward = 12, heartDamage = 1 },
-        new MonsterStats { name = "탱크", hp = 100, speed = 1.2f, reward = 25, heartDamage = 2 },
+        new MonsterStats { name = "기본", hp = 100,  speed = 2.0f, reward = 10, heartDamage = 1 },
+        new MonsterStats { name = "빠른", hp = 60,  speed = 3.5f, reward = 12, heartDamage = 1 },
+        new MonsterStats { name = "탱크", hp = 200, speed = 1.2f, reward = 25, heartDamage = 2 },
     };
 
     public static MonsterStats Get(MonsterType t) { return Table[(int)t]; }
