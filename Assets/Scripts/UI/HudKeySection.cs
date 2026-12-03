@@ -16,6 +16,7 @@ public static class HudKeySection
 
         Key(sb, offColor, "R", ResetDesc(gm.Phase), true);
         Key(sb, offColor, "Shift+R", "전체 초기화 (현재 시드, 미로 배치부터)", true);
+        Key(sb, offColor, "Backspace", BackDesc(gm.Phase), !maze && gm.Phase != GamePhase.Init);
         Key(sb, offColor, "1~7", "블록 선택 (1 I / 2 O / 3 T / 4 S / 5 Z / 6 J / 7 L)", maze);
         Key(sb, offColor, "1~3", "타워 선택 (" + TowerKeys + ")", tower);
         Key(sb, offColor, "Q / E", "블록 회전 (반시계 / 시계)", maze);
@@ -36,6 +37,14 @@ public static class HudKeySection
         if (p == GamePhase.TowerBuild) return "타워 단계 초기화 (타워 전부 철거·골드 복원, 블록 유지)";
         if (p == GamePhase.MazeBuild || p == GamePhase.Init) return "미로 초기화 (블록 전부 회수)";
         return "전투 재시작 (골드·HP 복원, 블록·타워 유지)";
+    }
+
+    // Backspace = 이전 단계 설명 (단계별)
+    static string BackDesc(GamePhase p)
+    {
+        if (p == GamePhase.TowerBuild) return "이전 단계로 → 미로 배치 (타워 전부 철거·골드 복구)";
+        if (p == GamePhase.MazeBuild || p == GamePhase.Init) return "이전 단계로 (미로 배치는 첫 단계)";
+        return "이전 단계로 → 타워 배치 (타워 재배치)";
     }
 
     static string BuildTowerKeys()

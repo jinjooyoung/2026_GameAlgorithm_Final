@@ -93,13 +93,13 @@ public class GameManager : MonoBehaviour
             case GamePhase.TowerBuild:
                 TowerMode.Suspend();
                 TowerBuilder.ClearAll(Grid);
-                Player.RestoreCheckpoint();
+                Player.RestoreCheckpoint(GamePhase.TowerBuild);
                 Toast?.Invoke("타워를 모두 철거했습니다");
                 break;
             case GamePhase.Battle:
             case GamePhase.GameOver:
             case GamePhase.Clear:
-                Player.RestoreCheckpoint();
+                Player.RestoreCheckpoint(GamePhase.Battle);
                 phases.RestartBattle();
                 StartBattle(); // 몬스터 전부 풀로 반환 + 웨이브 1부터 + 공격 쿨다운 초기화
                 Toast?.Invoke("전투를 다시 시작합니다");
@@ -109,6 +109,29 @@ public class GameManager : MonoBehaviour
                 Toast?.Invoke("미로를 초기화했습니다");
                 break;
         }
+    }
+
+    // Backspace: 이전 단계로 돌아가기
+    //  Battle/GameOver/Clear → TowerBuild : 몬스터 제거(단계 전환 시 자동), 골드·HP = 전투 진입 시점(처치 보상 취소), 블록·타워 유지
+    //  TowerBuild → MazeBuild : 타워 전부 철거, 골드 = 타워 배치 진입 시점(전액 복구), 블록·보유량 유지(재배치·회수 가능)
+    public void GoBackPhase()
+    {
+        GamePhase current = phases.Current;
+        if (current == GamePhase.TowerBuild)
+        {
+            TowerMode.Suspend();
+            TowerBuilder.ClearAll(Grid);
+            Player.RestoreCheckpoint(GamePhase.TowerBuild);
+            phases.TryGoBack();
+            Toast?.Invoke("미로 배치 단계로 돌아갑니다 (타워 전부 철거)");
+        }
+        else if (current == GamePhase.Battle || current == GamePhase.GameOver || current == GamePhase.Clear)
+        {
+            Player.RestoreCheckpoint(GamePhase.Battle);
+            phases.TryGoBack();
+            Toast?.Invoke("타워 배치 단계로 돌아갑니다");
+        }
+        else Toast?.Invoke("첫 단계입니다");
     }
 
     // Shift+R: 전체 초기화 (맵·블록·타워·골드·HP 모두 처음으로, MazeBuild로)
@@ -131,7 +154,8 @@ public class GameManager : MonoBehaviour
 
     void Update()
     {
-        if (HotkeyInput.FullResetPressed()) FullReset();          // Shift+R
+        if (HotkeyInput.BackPressed()) GoBackPhase();             // Backspace
+        else if (HotkeyInput.FullResetPressed()) FullReset();     // Shift+R
         else if (HotkeyInput.ResetPressed()) ResetCurrentPhase(); // R
         if (HotkeyInput.AdvancePressed()) AdvancePhase();
         if (HotkeyInput.OverlayTogglePressed()) pathVisualizer.ToggleOverlay();
@@ -175,7 +199,9 @@ public class GameManager : MonoBehaviour
     // TowerBuild·Battle 진입 시 골드·HP 체크포인트 저장 (R 현재 단계 초기화용)
     void OnPhaseChanged(GamePhase prev, GamePhase next)
     {
-        if (next == GamePhase.TowerBuild || next == GamePhase.Battle) Player.SaveCheckpoint();
+        // 체크포인트는 '앞으로 진행'할 때만 저장 (Backspace로 돌아올 때 덮어쓰지 않도록)
+        if (prev == GamePhase.MazeBuild && next == GamePhase.TowerBuild) Player.SaveCheckpoint(GamePhase.TowerBuild);
+        if (prev == GamePhase.TowerBuild && next == GamePhase.Battle) Player.SaveCheckpoint(GamePhase.Battle);
         if (next == GamePhase.Battle) StartBattle();                                      // 전투 진입 → 웨이브 1 시작
         else if (next != GamePhase.GameOver && next != GamePhase.Clear) Monsters.Clear(); // 게임오버·클리어는 그 자리에 정지
         if (next != GamePhase.MazeBuild) mazeMode.Suspend();

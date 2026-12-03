@@ -3,6 +3,7 @@
 //  TryAdvance : MazeBuild → TowerBuild → Battle  (한 칸씩, 되돌아가기 없음)
 //  EndGame    : Battle → GameOver / Clear  (8단계에서 사용)
 //  RestartBattle : GameOver / Clear → Battle  (R 현재 단계 초기화)
+//  TryGoBack  : Battle·GameOver·Clear → TowerBuild, TowerBuild → MazeBuild  (Backspace 이전 단계)
 public class PhaseMachine
 {
     public GamePhase Current { get; private set; } = GamePhase.Init;
@@ -31,6 +32,18 @@ public class PhaseMachine
     {
         if (Current == GamePhase.GameOver || Current == GamePhase.Clear) Set(GamePhase.Battle);
         return Current == GamePhase.Battle;
+    }
+
+    // Backspace: 이전 단계로 한 칸 (MazeBuild에서는 false)
+    public bool TryGoBack()
+    {
+        if (Current == GamePhase.TowerBuild) { Set(GamePhase.MazeBuild); return true; }
+        if (Current == GamePhase.Battle || Current == GamePhase.GameOver || Current == GamePhase.Clear)
+        {
+            Set(GamePhase.TowerBuild);
+            return true;
+        }
+        return false;
     }
 
     public void EndGame(bool cleared)

@@ -18,6 +18,13 @@ public static class HotkeyInput
         return kb != null && kb.rKey.wasPressedThisFrame && !kb.shiftKey.isPressed;
     }
 
+    // Backspace = 이전 단계로 (전투 → 타워 배치 / 타워 배치 → 미로 배치)
+    public static bool BackPressed()
+    {
+        Keyboard kb = Kb;
+        return kb != null && kb.backspaceKey.wasPressedThisFrame;
+    }
+
     // Shift + R = 전체 초기화 (맵·블록·타워·골드·HP 모두 처음으로)
     public static bool FullResetPressed()
     {
