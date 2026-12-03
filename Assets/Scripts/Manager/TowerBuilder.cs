@@ -58,7 +58,14 @@ public class TowerBuilder
         return true;
     }
 
-    // R 리셋: 타워 데이터·뷰·선택 초기화
+    // R(TowerBuild): 설치된 타워 칸의 towerId 해제 + 목록·뷰·선택 초기화. 환불 없음(골드는 체크포인트로 복원)
+    public void ClearAll(GridData grid)
+    {
+        foreach (TowerRecord t in registry.All) SetTowerId(grid, t.tile, -1);
+        ResetState();
+    }
+
+    // Shift+R 전체 리셋: 타워 데이터·뷰·선택 초기화 (그리드는 새로 만들어지므로 towerId 해제 불필요)
     public void ResetState()
     {
         registry.Clear();

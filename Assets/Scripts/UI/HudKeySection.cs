@@ -14,7 +14,8 @@ public static class HudKeySection
         string space = maze ? "미로 확정 → 타워 단계" : tower ? "전투 시작" : "미로 확정 / 전투 시작";
         string overlay = gm.OverlayVisible ? "BFS 거리·화살표 표시 (켜짐)" : "BFS 거리·화살표 표시 (꺼짐)";
 
-        Key(sb, offColor, "R", "맵 리셋 (현재 시드)", true);
+        Key(sb, offColor, "R", ResetDesc(gm.Phase), true);
+        Key(sb, offColor, "Shift+R", "전체 초기화 (현재 시드, 미로 배치부터)", true);
         Key(sb, offColor, "1~7", "블록 선택 (1 I / 2 O / 3 T / 4 S / 5 Z / 6 J / 7 L)", maze);
         Key(sb, offColor, "1~3", "타워 선택 (" + TowerKeys + ")", tower);
         Key(sb, offColor, "Q / E", "블록 회전 (반시계 / 시계)", maze);
@@ -27,6 +28,14 @@ public static class HudKeySection
         Key(sb, offColor, "휠클릭 드래그", "화면 이동", true);
         Key(sb, offColor, "우클릭 드래그", "화면 회전", true);
         Key(sb, offColor, "휠 / Home", "줌 / 시점 초기화", true);
+    }
+
+    // R = 현재 단계 초기화 설명 (단계별)
+    static string ResetDesc(GamePhase p)
+    {
+        if (p == GamePhase.TowerBuild) return "타워 단계 초기화 (타워 전부 철거·골드 복원, 블록 유지)";
+        if (p == GamePhase.MazeBuild || p == GamePhase.Init) return "미로 초기화 (블록 전부 회수)";
+        return "전투 재시작 (골드·HP 복원, 블록·타워 유지)";
     }
 
     static string BuildTowerKeys()

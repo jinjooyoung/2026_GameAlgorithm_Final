@@ -21,4 +21,20 @@ public class PlayerState
     public void AddGold(int amount) { Gold += amount; }
 
     public void Damage(int amount) { HeartHp = System.Math.Max(0, HeartHp - amount); }
+
+    // 단계 진입 시점 기록/복원 (R = 현재 단계 초기화: TowerBuild·Battle 시작 시점의 골드·HP로 되돌림)
+    int checkpointGold;
+    int checkpointHp;
+
+    public void SaveCheckpoint()
+    {
+        checkpointGold = Gold;
+        checkpointHp = HeartHp;
+    }
+
+    public void RestoreCheckpoint()
+    {
+        Gold = checkpointGold;
+        HeartHp = checkpointHp;
+    }
 }

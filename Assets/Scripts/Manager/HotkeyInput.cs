@@ -11,10 +11,18 @@ public static class HotkeyInput
 
     static Keyboard Kb => UIInputGuard.IsTyping() ? null : Keyboard.current;
 
+    // R (Shift 없이) = 현재 단계만 초기화
     public static bool ResetPressed()
     {
         Keyboard kb = Kb;
-        return kb != null && kb.rKey.wasPressedThisFrame;
+        return kb != null && kb.rKey.wasPressedThisFrame && !kb.shiftKey.isPressed;
+    }
+
+    // Shift + R = 전체 초기화 (맵·블록·타워·골드·HP 모두 처음으로)
+    public static bool FullResetPressed()
+    {
+        Keyboard kb = Kb;
+        return kb != null && kb.rKey.wasPressedThisFrame && kb.shiftKey.isPressed;
     }
 
     // Space = 다음 Phase (MazeBuild → TowerBuild → Battle)

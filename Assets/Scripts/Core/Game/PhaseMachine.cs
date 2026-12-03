@@ -2,6 +2,7 @@
 //  Reset      : (아무 Phase) → Init → MazeBuild
 //  TryAdvance : MazeBuild → TowerBuild → Battle  (한 칸씩, 되돌아가기 없음)
 //  EndGame    : Battle → GameOver / Clear  (8단계에서 사용)
+//  RestartBattle : GameOver / Clear → Battle  (R 현재 단계 초기화)
 public class PhaseMachine
 {
     public GamePhase Current { get; private set; } = GamePhase.Init;
@@ -23,6 +24,13 @@ public class PhaseMachine
         if (Current == GamePhase.MazeBuild) { Set(GamePhase.TowerBuild); return true; }
         if (Current == GamePhase.TowerBuild) { Set(GamePhase.Battle); return true; }
         return false;
+    }
+
+    // R(현재 단계 초기화) 시 전투 재시작: GameOver/Clear → Battle (이미 Battle이면 그대로)
+    public bool RestartBattle()
+    {
+        if (Current == GamePhase.GameOver || Current == GamePhase.Clear) Set(GamePhase.Battle);
+        return Current == GamePhase.Battle;
     }
 
     public void EndGame(bool cleared)

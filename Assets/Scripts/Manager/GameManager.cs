@@ -62,7 +62,7 @@ public class GameManager : MonoBehaviour
                                             || (phases.AllowsTowerEdit && IsTowerUnderCursor()));
     }
 
-    // 현재 stageSeed로 맵·보유 블록 재생성 (R키, 모든 Phase). 같은 시드 → 같은 맵, 같은 보유량. 타워 전부 제거. Phase는 MazeBuild로.
+    // 현재 stageSeed로 맵·보유 블록 재생성 (Shift+R / MazeBuild의 R / 시드 변경). 같은 시드 → 같은 맵, 같은 보유량. 타워 전부 제거. Phase는 MazeBuild로.
     public void ResetStage()
     {
         Grid = new GridData(width, height);
@@ -78,6 +78,41 @@ public class GameManager : MonoBehaviour
         Debug.Log($"[Stage] seed={stageSeed} size={width}x{height} spawn={Grid.Spawn} heart={Grid.Heart} path={Paths.Field.DistAt(Grid.Spawn)}");
     }
 
+    // R: 현재 단계의 시작 상태로만 되돌림 (각 단계 진입 시 저장한 체크포인트 기준)
+    //  MazeBuild  → 블록 전부 회수·보유량 초기값 (= 전체 초기화와 동일, 단계 유지)
+    //  TowerBuild → 타워 전부 철거·골드 복원, 블록 유지, 단계 유지
+    //  Battle/GameOver/Clear → 골드·HP 복원 후 전투 재시작 (블록·타워 유지) — 7·8단계에서 몬스터·웨이브 초기화 추가
+    public void ResetCurrentPhase()
+    {
+        switch (phases.Current)
+        {
+            case GamePhase.TowerBuild:
+                TowerMode.Suspend();
+                TowerBuilder.ClearAll(Grid);
+                Player.RestoreCheckpoint();
+                Toast?.Invoke("타워를 모두 철거했습니다");
+                break;
+            case GamePhase.Battle:
+            case GamePhase.GameOver:
+            case GamePhase.Clear:
+                Player.RestoreCheckpoint();
+                phases.RestartBattle();
+                Toast?.Invoke("전투를 다시 시작합니다");
+                break;
+            default:
+                ResetStage();
+                Toast?.Invoke("미로를 초기화했습니다");
+                break;
+        }
+    }
+
+    // Shift+R: 전체 초기화 (맵·블록·타워·골드·HP 모두 처음으로, MazeBuild로)
+    public void FullReset()
+    {
+        ResetStage();
+        Toast?.Invoke("전체 초기화");
+    }
+
     public void NewSeed() { ApplySeed(Random.Range(0, 1000000)); }   // SeedPanel '새 시드'
     public void ApplySeed(int seed) { stageSeed = seed; ResetStage(); } // SeedPanel 입력/적용
     public void AdvancePhase() { phases.TryAdvance(); }               // Space / Phase 전환 버튼
@@ -91,7 +126,8 @@ public class GameManager : MonoBehaviour
 
     void Update()
     {
-        if (HotkeyInput.ResetPressed()) ResetStage();
+        if (HotkeyInput.FullResetPressed()) FullReset();          // Shift+R
+        else if (HotkeyInput.ResetPressed()) ResetCurrentPhase(); // R
         if (HotkeyInput.AdvancePressed()) AdvancePhase();
         if (HotkeyInput.OverlayTogglePressed()) pathVisualizer.ToggleOverlay();
 
@@ -119,8 +155,10 @@ public class GameManager : MonoBehaviour
     }
 
     // Phase 전환 시: 해당 단계를 벗어나면 그 단계의 선택·프리뷰 끄기, MazeBuild 외에는 블록 저채도
+    // TowerBuild·Battle 진입 시 골드·HP 체크포인트 저장 (R 현재 단계 초기화용)
     void OnPhaseChanged(GamePhase prev, GamePhase next)
     {
+        if (next == GamePhase.TowerBuild || next == GamePhase.Battle) Player.SaveCheckpoint();
         if (next != GamePhase.MazeBuild) mazeMode.Suspend();
         if (next != GamePhase.TowerBuild) TowerMode.Suspend();
         view.Refresh(Grid, next != GamePhase.MazeBuild && next != GamePhase.Init);
