@@ -4,6 +4,9 @@ using System.Text;
 // DebugHudFormatter 100줄 제한으로 분리.
 public static class HudKeySection
 {
+    // "1 화살 50G / 2 대포 100G / 3 저격 120G" (TowerData에서 생성 → 수치 변경 시 자동 반영)
+    static readonly string TowerKeys = BuildTowerKeys();
+
     public static void Append(StringBuilder sb, GameManager gm, string offColor)
     {
         bool maze = gm.Phase == GamePhase.MazeBuild;
@@ -13,9 +16,10 @@ public static class HudKeySection
 
         Key(sb, offColor, "R", "맵 리셋 (현재 시드)", true);
         Key(sb, offColor, "1~7", "블록 선택 (1 I / 2 O / 3 T / 4 S / 5 Z / 6 J / 7 L)", maze);
+        Key(sb, offColor, "1~3", "타워 선택 (" + TowerKeys + ")", tower);
         Key(sb, offColor, "Q / E", "블록 회전 (반시계 / 시계)", maze);
-        Key(sb, offColor, "좌클릭", "블록 배치", maze);
-        Key(sb, offColor, "우클릭", "선택 해제 / 블록 위: 회수", maze);
+        Key(sb, offColor, "좌클릭", tower ? "타워 설치" : "블록 배치", maze || tower);
+        Key(sb, offColor, "우클릭", tower ? "선택 해제 / 타워 위: 철거" : "선택 해제 / 블록 위: 회수", maze || tower);
         Key(sb, offColor, "Space", space, maze || tower);
         Key(sb, offColor, "G", overlay, true);
         Key(sb, offColor, "B", "[자동] 최적 미로 배치 (예정)", false);
@@ -23,6 +27,18 @@ public static class HudKeySection
         Key(sb, offColor, "휠클릭 드래그", "화면 이동", true);
         Key(sb, offColor, "우클릭 드래그", "화면 회전", true);
         Key(sb, offColor, "휠 / Home", "줌 / 시점 초기화", true);
+    }
+
+    static string BuildTowerKeys()
+    {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < TowerData.TypeCount; i++)
+        {
+            TowerStats s = TowerData.Get((TowerType)i);
+            if (i > 0) b.Append(" / ");
+            b.Append(i + 1).Append(' ').Append(s.shortName).Append(' ').Append(s.cost).Append('G');
+        }
+        return b.ToString();
     }
 
     static void Key(StringBuilder sb, string offColor, string key, string desc, bool on)

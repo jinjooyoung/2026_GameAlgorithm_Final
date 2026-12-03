@@ -40,7 +40,7 @@ public class DebugHudFormatter
     {
         Title("게임 상태");
         sb.Append(" Phase ").Append(PhaseLabel(gm.Phase)).Append("  |  웨이브 -  |  골드 ").Append(gm.Player.Gold)
-          .Append("  |  심장 HP ").Append(gm.Player.HeartHp).Append('\n');
+          .Append("  |  심장 HP ").Append(gm.Player.HeartHp).Append("  |  타워 ").Append(gm.Towers.Count).Append("개\n");
     }
 
     static string PhaseLabel(GamePhase p)
@@ -98,6 +98,7 @@ public class DebugHudFormatter
         else if (mb.LastFit == FitResult.Ok) sb.Append("배치 가능");
         else sb.Append(mb.LastFit == FitResult.Blocked ? "경로 차단" : "겹침 / 범위 밖");
         sb.Append('\n');
+        HudTowerSection.AppendVerdict(sb, gm); // 타워 판정 줄 (100줄 제한 분리)
     }
 
     void Title(string name)

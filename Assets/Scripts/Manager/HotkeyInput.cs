@@ -41,6 +41,23 @@ public static class HotkeyInput
         return 0;
     }
 
+    // 숫자키 1~3 → 타워 고정 매핑 1 Arrow / 2 Cannon / 3 Sniper (TowerType enum 순서, TowerBuild 전용)
+    public static bool TryGetTowerKey(out TowerType type)
+    {
+        type = TowerType.Arrow;
+        Keyboard kb = Kb;
+        if (kb == null) return false;
+        for (int i = 0; i < TowerData.TypeCount; i++)
+        {
+            if (kb[SlotKeys[i]].wasPressedThisFrame)
+            {
+                type = (TowerType)i;
+                return true;
+            }
+        }
+        return false;
+    }
+
     // 숫자키 1~7 → 고정 매핑 1 I / 2 O / 3 T / 4 S / 5 Z / 6 J / 7 L (PieceType enum 순서)
     public static bool TryGetPieceKey(out PieceType type)
     {

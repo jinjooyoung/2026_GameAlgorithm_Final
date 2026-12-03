@@ -23,6 +23,9 @@ public class GameManager : MonoBehaviour
     public MazeBuilder MazeBuilder { get; private set; }
     public PathState Paths { get; } = new PathState();     // BFS 필드·현재 경로·갱신 기록
     public PlayerState Player { get; } = new PlayerState(); // 골드·심장 HP
+    public TowerRegistry Towers { get; } = new TowerRegistry(); // 설치된 타워 목록 (8단계 전투·10단계 T키)
+    public TowerBuilder TowerBuilder { get; private set; }      // 타워 선택/설치/철거 (슬롯 UI·HUD가 읽음)
+    public TowerModeController TowerMode { get; private set; }  // TowerBuild 입력·프리뷰
     public bool HasHover { get; private set; }
     public Vector2Int HoverTile { get; private set; }
     public GamePhase Phase => phases.Current;
@@ -47,15 +50,19 @@ public class GameManager : MonoBehaviour
         pathVisualizer = new PathVisualizer(transform, materials, width, height); // ResetStage 전에 생성
         MazeBuilder = new MazeBuilder(new PieceGhostView(transform, materials));
         mazeMode = new MazeModeController(MazeBuilder, pathVisualizer);
+        TowerBuilder = new TowerBuilder(Towers, new TowerViewSet(transform, materials));
+        TowerMode = new TowerModeController(TowerBuilder, new TowerPreviewView(transform, materials));
         Hand = new Hand();
         phases.Changed += OnPhaseChanged;
         ResetStage();
         if (cameraController == null) return;
         cameraController.Setup(new Vector3((width - 1) * 0.5f, GridCoord.TopY, (height - 1) * 0.5f), width, height);
-        cameraController.canRotate = () => !(phases.AllowsMazeEdit && IsBlockUnderCursor()); // 블록 위 우클릭 = 회수
+        // 우클릭 회전 잠금: MazeBuild 블록 위(= 회수) / TowerBuild 타워 위(= 철거)
+        cameraController.canRotate = () => !((phases.AllowsMazeEdit && IsBlockUnderCursor())
+                                            || (phases.AllowsTowerEdit && IsTowerUnderCursor()));
     }
 
-    // 현재 stageSeed로 맵·손패 재생성 (R키, 모든 Phase). 같은 시드 → 같은 맵, 같은 손패. Phase는 MazeBuild로.
+    // 현재 stageSeed로 맵·보유 블록 재생성 (R키, 모든 Phase). 같은 시드 → 같은 맵, 같은 보유량. 타워 전부 제거. Phase는 MazeBuild로.
     public void ResetStage()
     {
         Grid = new GridData(width, height);
@@ -63,6 +70,7 @@ public class GameManager : MonoBehaviour
         excluded = StageGenerator.DefaultExcluded(Grid);
         Hand.Generate(StageGenerator.Generate(Grid, stageSeed, excluded)); // 맵과 같은 난수 흐름
         MazeBuilder.ResetState();
+        TowerBuilder.ResetState();
         Player.Reset(initialGold, initialHeartHp);
         view.Build(Grid);
         RecomputeField("리셋");
@@ -88,32 +96,45 @@ public class GameManager : MonoBehaviour
         if (HotkeyInput.OverlayTogglePressed()) pathVisualizer.ToggleOverlay();
 
         bool maze = phases.AllowsMazeEdit;
-        if (maze) mazeMode.BeforeHover(Grid, HasHover, HoverTile); // 호버 갱신 전 = 카메라와 같은 기준
+        bool tower = phases.AllowsTowerEdit;
+        // 호버 갱신 전 = 카메라 canRotate와 같은 기준으로 우클릭 누른 지점 기록
+        if (maze) mazeMode.BeforeHover(Grid, HasHover, HoverTile);
+        else if (tower) TowerMode.BeforeHover(Grid, HasHover, HoverTile);
         HasHover = HoverPicker.Pick(cam, Grid, cameraController != null && cameraController.IsDragging, out Vector2Int tile);
         HoverTile = tile;
         view.SetHover(HasHover, HoverTile);
-        if (!maze) return; // 6단계: TowerBuild 처리 추가 예정
 
         bool rightClicked = cameraController != null && cameraController.RightClickedThisFrame;
-        string changed = mazeMode.Update(Grid, Hand, HasHover, HoverTile, rightClicked, out string toast);
-        if (changed != null) OnGridChanged(changed);
+        string toast = null;
+        if (maze)
+        {
+            string changed = mazeMode.Update(Grid, Hand, HasHover, HoverTile, rightClicked, out toast);
+            if (changed != null) OnGridChanged(changed);
+        }
+        else if (tower)
+        {
+            TowerMode.Update(Grid, Player, HasHover, HoverTile, rightClicked, out toast); // 타워는 경로 영향 없음 → BFS 재계산 없음
+        }
         if (toast != null) Toast?.Invoke(toast);
     }
 
-    // Phase 전환 시: MazeBuild 이탈이면 선택·고스트·미리보기 끄기, MazeBuild 외에는 블록 저채도
+    // Phase 전환 시: 해당 단계를 벗어나면 그 단계의 선택·프리뷰 끄기, MazeBuild 외에는 블록 저채도
     void OnPhaseChanged(GamePhase prev, GamePhase next)
     {
         if (next != GamePhase.MazeBuild) mazeMode.Suspend();
+        if (next != GamePhase.TowerBuild) TowerMode.Suspend();
         view.Refresh(Grid, next != GamePhase.MazeBuild && next != GamePhase.Init);
         PhaseChanged?.Invoke(next);
     }
 
     void OnGridChanged(string reason) { RecomputeField(reason); view.Refresh(Grid); }
     bool IsBlockUnderCursor() { return HasHover && Grid.TypeAt(HoverTile) == CellType.Block; }
+    bool IsTowerUnderCursor() { return HasHover && Grid.Get(HoverTile).towerId >= 0; }
 
     void OnDrawGizmos()
     {
         GridGizmos.Draw(Grid, excluded, HasHover, HoverTile);
         FlowFieldGizmos.Draw(Paths.Field, Paths.Path);
+        TowerGizmos.Draw(Towers); // 설치된 타워 사거리 (지침 2-4)
     }
 }
