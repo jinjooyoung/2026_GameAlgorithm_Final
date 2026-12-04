@@ -1,6 +1,6 @@
 public enum TowerType { Arrow, Cannon, Sniper }
 
-// 타워 1종의 스탯 (기획서 6.1 임시값)
+// 타워 1종의 스탯 (기획서 6.1 임시값). 10-1: 대포 공격력 30 → 36 (DPS 20 → 24), 저격 사거리 6 → 4.5·가격 120 → 130 (T키 조합 균형)
 public struct TowerStats
 {
     public string name;        // HUD/슬롯 표시 이름
@@ -22,8 +22,8 @@ public static class TowerData
     static readonly TowerStats[] Table =
     {
         new TowerStats { name = "화살탑", shortName = "화살", cost = 50,  range = 3.5f, damage = 8,  interval = 0.5f, splashRadius = 0f, knockback = 0 },
-        new TowerStats { name = "대포탑", shortName = "대포", cost = 100, range = 3.0f, damage = 30, interval = 1.5f, splashRadius = 1f, knockback = 1 },
-        new TowerStats { name = "저격탑", shortName = "저격", cost = 120, range = 6.0f, damage = 50, interval = 2.0f, splashRadius = 0f, knockback = 2 },
+        new TowerStats { name = "대포탑", shortName = "대포", cost = 100, range = 3.0f, damage = 36, interval = 1.5f, splashRadius = 1f, knockback = 1 },
+        new TowerStats { name = "저격탑", shortName = "저격", cost = 130, range = 4.5f, damage = 50, interval = 2.0f, splashRadius = 0f, knockback = 2 },
     };
 
     public static TowerStats Get(TowerType t) { return Table[(int)t]; }

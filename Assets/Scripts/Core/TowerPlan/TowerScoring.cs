@@ -1,14 +1,28 @@
-// 10단계 T키 점수 공식 (순수 C#, static). 기획서 8.2.
+// 10단계 T키 점수 공식 (순수 C#, static). 기획서 8.2 + 10-1 보정(DPS 반영 강화, 테스트로 Cap 결정).
 // · speedAvg / avgHP = 전체 웨이브 마릿수 가중 평균
 // · effectiveDPS_k = min(damage_k, avgHP) / interval_k  (오버킬 보정, 대포 범위 피해는 점수에서 제외)
-// · 경로 칸 p를 지나는 몬스터 1마리에게 타워 k가 주는 기대 피해 ≈ effectiveDPS_k / speedAvg  (= 기본 기여)
-// · 수확 체감(순서 무관 보정): 칸 p를 덮는 타워들을 기본 기여가 큰 순으로 1, 1/2, 1/3 … 할인해 합산
-//   → 한 종류만 쓰면 기획서의 1/(1+coverCount)와 완전히 같고, 어떤 순서로 골라도 같은 점수(집합 함수)
-//   → 할인 가중치가 감소하므로 단조 부분모듈러 → 이후 한계 점수는 지금보다 커지지 않음(분수 배낭 상한이 유효)
+// · 기본 기여 = effectiveDPS / speedAvg  (경로 칸 1칸을 지나는 몬스터에게 주는 기대 피해)
+// · [10-1] 단일 대상 포화: 타워 1기는 한 번에 한 마리만 쏘므로, 사거리 안 경로(가중 칸 수 W)가 길어져도
+//   실제로 낼 수 있는 피해는 DPS × (계속 쏠 수 있는 시간)으로 포화한다.
+//   타워 총 기여 = 기본 기여 × Cap × (1 − e^(−W/Cap))  → W가 작으면 ≈ 기본 기여 × W (기존과 같음),
+//   W가 크면 ≈ 기본 기여 × Cap (사거리보다 DPS가 지배). 칸별 기여에는 포화 계수 BusyFactor(W)를 곱한다.
+// · 수확 체감(순서 무관): 같은 칸을 덮는 타워들의 칸별 기여를 큰 순으로 1, 1/2, 1/3 … 할인해 합산 (TileStacks)
 public static class TowerScoring
 {
-    public const int MaxStack = 128;                    // 한 칸을 덮을 수 있는 타워 수 상한 (조화수 표 크기)
-    static readonly float[] Harmonic = BuildHarmonic(); // Harmonic[n] = 1 + 1/2 + … + 1/n
+    public static float BusyCapTiles = 30f; // 포화 길이 Cap (가중 경로 칸). 키우면 사거리(저격)↑, 줄이면 DPS(화살·대포)↑
+    public static float SplashWeight = 0f;  // 범위 피해 반영 비율. 0 = 기획서 8.2대로 제외 (대포는 공격력 36으로 보정)
+
+    // 범위 피해 배율 = 1 + SplashWeight × (경로 1칸당 몬스터 밀도 × 범위 지름 칸 수). 밀도 = 1 / (평균 스폰 간격 × 평균 속도 × 경로 수)
+    public static float SplashMultiplier(TowerType t, float speedAvg, int routes)
+    {
+        float r = TowerData.Get(t).splashRadius;
+        if (SplashWeight <= 0f || r <= 0f) return 1f;
+        float count = 0, interval = 0;
+        foreach (WaveGroup[] wave in WaveData.Waves)
+            foreach (WaveGroup g in wave) { count += g.count; interval += g.count * g.interval; }
+        float density = 1f / (interval / count * speedAvg * System.Math.Max(1, routes));
+        return 1f + SplashWeight * density * 2f * r;
+    }
 
     public static void Averages(out float speedAvg, out float hpAvg)
     {
@@ -31,25 +45,11 @@ public static class TowerScoring
         return System.Math.Min(s.damage, hpAvg) / s.interval;
     }
 
-    // 칸 p 점수: counts[p*3 + k] = 종류 k 타워 수, order = 기본 기여 큰 순 종류, baseValue[k] = 기본 기여
-    public static float TileScore(int[] counts, int p, float weight, int[] order, float[] baseValue)
+    // 포화 계수 = Cap × (1 − e^(−W/Cap)) / W   (W = 타워가 덮는 경로 칸 가중치 합, 0 < 계수 ≤ 1)
+    public static float BusyFactor(float coveredWeight)
     {
-        float sum = 0f;
-        int start = 0;
-        foreach (int k in order)
-        {
-            int n = counts[p * TowerData.TypeCount + k];
-            if (n == 0) continue;
-            sum += baseValue[k] * (Harmonic[start + n] - Harmonic[start]);
-            start += n;
-        }
-        return sum * weight;
-    }
-
-    static float[] BuildHarmonic()
-    {
-        float[] h = new float[MaxStack + 1];
-        for (int i = 1; i <= MaxStack; i++) h[i] = h[i - 1] + 1f / i;
-        return h;
+        if (coveredWeight <= 0f) return 0f;
+        float cap = BusyCapTiles;
+        return cap * (1f - (float)System.Math.Exp(-coveredWeight / cap)) / coveredWeight;
     }
 }

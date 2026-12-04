@@ -37,6 +37,7 @@ public static class HudTowerPlanSection
         sb.Append(" 모델 : 평균 속도 ").Append(r.SpeedAvg.ToString("0.00")).Append("  ·  평균 HP ").Append(r.HpAvg.ToString("0.0"))
           .Append("  ·  유효 DPS 화살 ").Append(r.EffectiveDps[0].ToString("0.0")).Append(" / 대포 ").Append(r.EffectiveDps[1].ToString("0.0"))
           .Append(" / 저격 ").Append(r.EffectiveDps[2].ToString("0.0")).Append("  ·  경로 칸 ").Append(r.PathTiles)
-          .Append("  ·  후보 ").Append(r.Candidates).Append("개\n");
+          .Append("  ·  후보 ").Append(r.Candidates).Append("개  ·  포화 Cap ").Append(TowerScoring.BusyCapTiles)
+          .Append("칸  ·  대포 범위 배율 x").Append(TowerScoring.SplashMultiplier(TowerType.Cannon, r.SpeedAvg, gm.Grid.Spawns.Length).ToString("0.00")).Append('\n');
     }
 }

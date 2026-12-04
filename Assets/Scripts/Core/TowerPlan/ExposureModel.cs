@@ -10,11 +10,11 @@ public class ExposureModel
     public int W, H;
     public float SpeedAvg, HpAvg;
     public readonly float[] BaseValue = new float[TowerData.TypeCount]; // 기본 기여 = effectiveDPS / speedAvg
-    public int[] Order;                                                  // 기본 기여 큰 순 종류
+    public float[] TowerValue;                                           // [후보 번호] 칸당 기여 = 기본 기여 × 포화 계수(10-1)
     public readonly List<Vector2Int> PathTiles = new List<Vector2Int>(128);
     public readonly List<float> Weights = new List<float>(128);
     public readonly List<int> CandidateIds = new List<int>(512);        // 후보 번호 = 칸 번호 × 3 + 종류
-    public int[] InitialCounts;                                          // [경로 칸 × 3 + 종류] 기존 타워 커버 수
+    public TileStacks Initial;                                           // 기존 타워가 덮는 칸별 기여 (초기 상태)
     public bool[] InitialFree;                                           // [칸] 새 타워를 놓을 수 있는가
     int[] covStart, covLen;
     readonly List<int> cov = new List<int>(4096);
@@ -24,15 +24,15 @@ public class ExposureModel
         W = g.Width;
         H = g.Height;
         TowerScoring.Averages(out SpeedAvg, out HpAvg);
-        for (int k = 0; k < BaseValue.Length; k++) BaseValue[k] = TowerScoring.EffectiveDps((TowerType)k, HpAvg) / SpeedAvg;
-        Order = new[] { 0, 1, 2 };
-        System.Array.Sort(Order, (a, b) => BaseValue[b].CompareTo(BaseValue[a]));
+        for (int k = 0; k < BaseValue.Length; k++)
+            BaseValue[k] = TowerScoring.EffectiveDps((TowerType)k, HpAvg) * TowerScoring.SplashMultiplier((TowerType)k, SpeedAvg, routes.Count) / SpeedAvg;
         BuildPath(routes);
         int cells = W * H, ids = cells * TowerData.TypeCount;
         covStart = new int[ids];
         covLen = new int[ids];
+        TowerValue = new float[ids];
         InitialFree = new bool[cells];
-        InitialCounts = new int[PathTiles.Count * TowerData.TypeCount];
+        Initial = new TileStacks(PathTiles.Count);
         for (int x = 0; x < W; x++)
             for (int y = 0; y < H; y++)
             {
@@ -40,8 +40,7 @@ public class ExposureModel
                 InitialFree[x + y * W] = g.CanHoldTower(t);
                 for (int k = 0; k < TowerData.TypeCount; k++) AddCoverage(t, k, InitialFree[x + y * W]);
             }
-        foreach (TowerPick p in existing)
-            ForEachCovered(Id(p.tile, p.type), i => InitialCounts[i * TowerData.TypeCount + (int)p.type]++);
+        foreach (TowerPick p in existing) Insert(Initial, Id(p.tile, p.type));
     }
 
     // HUD 표시용 모델 요약
@@ -58,12 +57,12 @@ public class ExposureModel
     // 조합이든 같은 묶음이면 비트 단위로 같은 값 → 스레드 간 최선해 비교가 실행 순서와 무관해진다.
     public double SetScore(IEnumerable<int> ids)
     {
-        int[] counts = (int[])InitialCounts.Clone();
+        TileStacks stacks = new TileStacks(PathTiles.Count);
+        stacks.CopyFrom(Initial);
         double before = 0, after = 0;
-        for (int p = 0; p < PathTiles.Count; p++) before += TowerScoring.TileScore(counts, p, Weights[p], Order, BaseValue);
-        foreach (int id in ids)
-            for (int i = 0; i < covLen[id]; i++) counts[cov[covStart[id] + i] * TowerData.TypeCount + (int)TypeOf(id)]++;
-        for (int p = 0; p < PathTiles.Count; p++) after += TowerScoring.TileScore(counts, p, Weights[p], Order, BaseValue);
+        for (int p = 0; p < PathTiles.Count; p++) before += stacks.Score(p);
+        foreach (int id in ids) Insert(stacks, id);
+        for (int p = 0; p < PathTiles.Count; p++) after += stacks.Score(p);
         return after - before;
     }
 
@@ -75,11 +74,10 @@ public class ExposureModel
     public int CovStart(int id) { return covStart[id]; }
     public int CovLen(int id) { return covLen[id]; }
     public int Covered(int index) { return cov[index]; }
+    public float ValueAt(int id, int index) { return TowerValue[id] * Weights[cov[index]]; } // 후보 id가 index번째 덮는 칸에 주는 기여
 
-    void ForEachCovered(int id, System.Action<int> action)
-    {
-        for (int i = 0; i < covLen[id]; i++) action(cov[covStart[id] + i]);
-    }
+    public void Insert(TileStacks s, int id) { for (int i = covStart[id]; i < covStart[id] + covLen[id]; i++) s.Insert(cov[i], ValueAt(id, i)); }
+    public void Remove(TileStacks s, int id) { for (int i = covStart[id]; i < covStart[id] + covLen[id]; i++) s.Remove(cov[i], ValueAt(id, i)); }
 
     // 두 경로 합집합 + 가중치
     void BuildPath(List<List<Vector2Int>> routes)
@@ -106,6 +104,9 @@ public class ExposureModel
             if (d.x * d.x + d.y * d.y <= r * r) cov.Add(i);
         }
         covLen[id] = cov.Count - covStart[id];
+        float w = 0f;
+        for (int i = covStart[id]; i < cov.Count; i++) w += Weights[cov[i]];
+        TowerValue[id] = BaseValue[k] * TowerScoring.BusyFactor(w);
         if (candidate && covLen[id] > 0) CandidateIds.Add(id);
     }
 }
