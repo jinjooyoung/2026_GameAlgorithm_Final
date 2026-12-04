@@ -19,6 +19,7 @@ public class DebugHudFormatter
         AppendPath(gm);
         AppendMonsters(gm);
         AppendAlgorithm(gm);
+        AppendSolver(gm);
         return sb.ToString();
     }
 
@@ -90,6 +91,13 @@ public class DebugHudFormatter
         sb.Append(mb.GhostVisible ? PiecePlacement.Label(mb.LastFit) : "-"); // 전투 중: 몬스터 있음 / 몬스터 고립 포함
         sb.Append('\n');
         HudTowerSection.AppendVerdict(sb, gm); // 타워 판정 줄 (100줄 제한 분리)
+    }
+
+    // 9단계 B키 백트래킹 결과 — HudSolverSection (100줄 제한 분리)
+    void AppendSolver(GameManager gm)
+    {
+        Title("B 자동 배치 (백트래킹)");
+        HudSolverSection.Append(sb, gm, Off);
     }
 
     void Title(string name)

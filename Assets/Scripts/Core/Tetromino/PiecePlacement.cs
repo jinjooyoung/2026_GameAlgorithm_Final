@@ -3,7 +3,8 @@ using UnityEngine;
 
 // 배치 판정 결과: Ok / Overlap(겹침·범위 밖) / Blocked(활성 스폰 중 하나라도 Heart까지 경로 차단, BFS 판정)
 // 전투 중(8-1): MonsterOccupied(몬스터 현재·진입 칸과 겹침) / MonsterTrapped(배치 후 몬스터가 고립, dist<0)
-public enum FitResult { Ok, Overlap, Blocked, MonsterOccupied, MonsterTrapped }
+// 9단계: OutOfStock(선택한 블록 보유량 0)
+public enum FitResult { Ok, Overlap, Blocked, MonsterOccupied, MonsterTrapped, OutOfStock }
 
 // 테트로미노 배치 좌표 계산과 범위/겹침 검사 (순수 C#, static). 기획서 4.3의 1)단계.
 public static class PiecePlacement
@@ -24,6 +25,7 @@ public static class PiecePlacement
             case FitResult.Blocked: return "경로를 막는 배치는 불가능합니다";
             case FitResult.MonsterOccupied: return "몬스터가 있는 칸에는 놓을 수 없습니다";
             case FitResult.MonsterTrapped: return "몬스터를 가두는 배치는 불가능합니다";
+            case FitResult.OutOfStock: return "보유량이 없습니다";
             default: return null;
         }
     }
@@ -37,6 +39,7 @@ public static class PiecePlacement
             case FitResult.Blocked: return "경로 차단";
             case FitResult.MonsterOccupied: return "몬스터 있음";
             case FitResult.MonsterTrapped: return "몬스터 고립";
+            case FitResult.OutOfStock: return "보유량 없음";
             default: return "겹침 / 범위 밖";
         }
     }

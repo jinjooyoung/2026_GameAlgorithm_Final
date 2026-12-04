@@ -40,6 +40,13 @@ public static class HotkeyInput
     }
 
     // G = BFS 거리·화살표 오버레이 토글
+    // 9단계: B = 백트래킹 최적 미로 자동 배치 (MazeBuild에서만 GameManager가 처리)
+    public static bool AutoMazePressed()
+    {
+        Keyboard kb = Kb;
+        return kb != null && kb.bKey.wasPressedThisFrame;
+    }
+
     public static bool OverlayTogglePressed()
     {
         Keyboard kb = Kb;

@@ -21,14 +21,14 @@ public static class HudKeySection
         Key(sb, offColor, "R", ResetDesc(gm.Phase), true);
         Key(sb, offColor, "Shift+R", "전체 초기화 (현재 시드, 미로 배치부터)", true);
         Key(sb, offColor, "Backspace", BackDesc(gm.Phase), !maze && gm.Phase != GamePhase.Init);
-        Key(sb, offColor, "1~7", "블록 선택 (1 I / 2 O / 3 T / 4 S / 5 Z / 6 J / 7 L, 무제한)", blocks);
+        Key(sb, offColor, "1~7", "블록 선택 (1 I / 2 O / 3 T / 4 S / 5 Z / 6 J / 7 L, 보유량 차감)", blocks);
         Key(sb, offColor, "1~3", "타워 선택 (" + TowerKeys + ")", tower);
         Key(sb, offColor, "Q / E", "블록 회전 (반시계 / 시계)", blocks);
         Key(sb, offColor, "좌클릭", leftDesc, blocks || tower);
         Key(sb, offColor, "우클릭", rightDesc, blocks || tower);
         Key(sb, offColor, "Space", space, maze || tower);
         Key(sb, offColor, "G", overlay, true);
-        Key(sb, offColor, "B", "[자동] 최적 미로 배치 (예정)", false);
+        Key(sb, offColor, "B", "[자동] 백트래킹 최적 미로 배치 (남은 보유량)", maze);
         Key(sb, offColor, "T", "[자동] 최적 타워 배치 (예정)", false);
         Key(sb, offColor, "휠클릭 드래그", "화면 이동", true);
         Key(sb, offColor, "우클릭 드래그", "화면 회전", true);

@@ -23,15 +23,15 @@ public class MazeModeController
 
     // 호버 갱신 '후'에 호출. 반환: 그리드 변경 사유("배치"/"회수"), 변경 없으면 null
     // battle = true: 회수 금지 + 몬스터가 매 프레임 움직이므로 판정 기억을 매 프레임 무효화(같은 칸이어도 재판정)
-    public string Update(GridData grid, bool hasHover, Vector2Int hover, bool rightClicked, bool battle, out string toast)
+    public string Update(GridData grid, Hand hand, bool hasHover, Vector2Int hover, bool rightClicked, bool battle, out string toast)
     {
         if (HotkeyInput.TryGetPieceKey(out PieceType piece)) builder.Select(piece);
         int rot = HotkeyInput.RotateDelta();
         if (rot != 0) builder.Rotate(rot);
         if (battle) builder.Invalidate();
 
-        MazeClick click = mouse.Handle(grid, builder, hasHover, hover, rightClicked, !battle, out toast);
-        builder.Tick(grid, hasHover, hover);
+        MazeClick click = mouse.Handle(grid, hand, builder, hasHover, hover, rightClicked, !battle, out toast);
+        builder.Tick(grid, hand, hasHover, hover);
         visualizer.UpdatePreview(grid, builder);
 
         if (click == MazeClick.Placed) return "배치";
