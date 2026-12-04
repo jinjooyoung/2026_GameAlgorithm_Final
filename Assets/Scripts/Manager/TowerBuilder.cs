@@ -45,6 +45,17 @@ public class TowerBuilder
         return TowerFit.Ok;
     }
 
+    // 10단계 T키 결과 설치 (선택 상태와 무관). 규칙 재확인 후 골드 차감·등록·뷰 생성
+    public bool PlaceDirect(GridData grid, PlayerState player, TowerType type, Vector2Int tile)
+    {
+        if (TowerPlacementRules.Check(grid, player.Gold, tile, type) != TowerFit.Ok) return false;
+        player.TrySpend(TowerData.Get(type).cost);
+        int id = registry.Add(type, tile);
+        SetTowerId(grid, tile, id);
+        views.Create(id, type, tile);
+        return true;
+    }
+
     // 철거: 칸의 타워 제거 + 가격 × 환불 비율 반환
     public bool TryRemove(GridData grid, PlayerState player, Vector2Int tile)
     {

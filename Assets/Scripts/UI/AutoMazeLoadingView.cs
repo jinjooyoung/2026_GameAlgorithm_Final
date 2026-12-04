@@ -2,7 +2,8 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-// 9단계 B키 탐색 중 로딩 UI (MonoBehaviour, 항상 켜진 오브젝트에 부착 — 패널 자신에 붙이면 꺼진 뒤 다시 켤 수 없음).
+// B키(9단계)·T키(10단계) 탐색 중 공용 로딩 UI (MonoBehaviour, 항상 켜진 오브젝트에 부착 — 패널 자신에 붙이면 꺼진 뒤 다시 켤 수 없음).
+// 씬 연결이 끊기지 않도록 클래스 이름은 유지. 실행 중인 탐색(GameManager.ActiveSearch)의 진행도를 표시한다.
 // 구조: 화면 전체를 덮는 반투명 Panel(Image raycast로 뒤쪽 UI 클릭 차단) > Slider(진행도) + 그 아래 Text.
 // 진행도 = 끝난 첫 수 분기 / 전체 분기. 시간 상한 없음, R키로 취소(GameManager가 처리).
 public class AutoMazeLoadingView : MonoBehaviour
@@ -27,13 +28,13 @@ public class AutoMazeLoadingView : MonoBehaviour
 
     void LateUpdate()
     {
-        AutoMazeController auto = gameManager != null ? gameManager.AutoMaze : null;
-        bool running = auto != null && auto.Running;
+        IAutoSearch auto = gameManager != null ? gameManager.ActiveSearch : null;
+        bool running = auto != null;
         if (panel != null && panel.activeSelf != running) panel.SetActive(running);
         if (!running) return;
         if (slider != null) slider.value = auto.Progress;
         if (label != null)
-            label.text = "백트래킹 탐색 중…  분기 " + auto.RootsDone + " / " + auto.RootsTotal
-                         + "  ·  현재 최선 " + auto.CurrentBest + "칸  ·  " + auto.ElapsedSeconds.ToString("0.0") + "초\n" + cancelHint;
+            label.text = auto.Title + "  분기 " + auto.RootsDone + " / " + auto.RootsTotal
+                         + "  ·  " + auto.BestLabel + "  ·  " + auto.ElapsedSeconds.ToString("0.0") + "초\n" + cancelHint;
     }
 }

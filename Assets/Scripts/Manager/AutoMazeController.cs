@@ -4,7 +4,7 @@ using System.Collections.Generic;
 // Start: 실제 그리드·보유량 복사본으로 ParallelMazeSearch를 백그라운드 스레드에서 시작 (프레임 멈춤 없음)
 // Poll : 매 프레임 완료 확인 → 끝났으면 확정된 최적 배치만 실제 그리드에 일괄 기록 + 쓴 만큼 보유량 차감
 // 기존 블록은 그대로 두고 남은 보유량으로만 추가 배치한다 (회수 없음). 필드 재계산·뷰 갱신은 GameManager가 한다.
-public class AutoMazeController
+public class AutoMazeController : IAutoSearch
 {
     public SolverLimits Limits { get; } = new SolverLimits();
     ParallelMazeSearch search;
@@ -20,6 +20,8 @@ public class AutoMazeController
     public int CurrentBest => search != null ? search.CurrentBest : 0;
     public double ElapsedSeconds => search != null ? search.ElapsedSeconds : 0;
     public float Progress => RootsTotal > 0 ? (float)RootsDone / RootsTotal : 0f;
+    public string Title => "미로 백트래킹 탐색 중…";
+    public string BestLabel => "현재 최선 " + CurrentBest + "칸";
 
     public void Start(GridData grid, Hand hand, MazeBuilder builder)
     {

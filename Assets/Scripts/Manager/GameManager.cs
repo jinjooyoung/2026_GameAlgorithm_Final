@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // 게임 전체의 중앙 파사드 (MonoBehaviour, 빈 오브젝트 "GameManager"에 부착).
-// 세부 기능(GridData, StageGenerator, Hand, PhaseMachine, AutoMaze, MazeMode, PathState, 뷰들)은 서로 모르고, 여기서만 조율한다.
+// 세부 기능(GridData, StageGenerator, Hand, PhaseMachine, AutoMaze, AutoTower, MazeMode, PathState, 뷰들)은 서로 모르고, 여기서만 조율한다.
 public class GameManager : MonoBehaviour
 {
     [Header("Grid")]
@@ -21,6 +21,9 @@ public class GameManager : MonoBehaviour
     public GridData Grid { get; private set; }
     public Hand Hand { get; private set; }                     // 보유 블록 (9단계: 8-1 무제한 롤백으로 복원)
     public AutoMazeController AutoMaze { get; private set; }   // 9단계 B키 백트래킹 자동 배치 (HUD·Gizmo가 읽음)
+    public AutoTowerController AutoTower { get; private set; } // 10단계 T키 백트래킹 자동 타워 배치
+    public IAutoSearch ActiveSearch => AutoMaze != null && AutoMaze.Running ? AutoMaze
+                                     : AutoTower != null && AutoTower.Running ? AutoTower : (IAutoSearch)null; // 로딩 UI가 읽음
     public MazeBuilder MazeBuilder { get; private set; }
     public PathState Paths { get; } = new PathState();     // BFS 필드·현재 경로·갱신 기록
     public RecomputeStats BattleRecompute { get; } = new RecomputeStats(); // 8-1: 전투 중 재계산 통계 (HUD)
@@ -62,6 +65,7 @@ public class GameManager : MonoBehaviour
         Attack = new TowerAttackSystem();
         Hand = new Hand();
         AutoMaze = new AutoMazeController();
+        AutoTower = new AutoTowerController();
         phases.Changed += OnPhaseChanged;
         ResetStage();
         if (cameraController == null) return;
@@ -80,6 +84,7 @@ public class GameManager : MonoBehaviour
         battleSnapshot = null;
         battleHandSnapshot = null;
         AutoMaze.Clear();
+        AutoTower.Clear();
         BattleRecompute.Reset();
         MazeBuilder.ResetState();
         TowerBuilder.ResetState();
@@ -103,6 +108,7 @@ public class GameManager : MonoBehaviour
                 TowerMode.Suspend();
                 TowerBuilder.ClearAll(Grid);
                 Player.RestoreCheckpoint(GamePhase.TowerBuild);
+                AutoTower.Clear(); // 철거된 자동 배치 결과 표시도 지움
                 Toast?.Invoke("타워를 모두 철거했습니다");
                 break;
             case GamePhase.Battle:
@@ -134,6 +140,7 @@ public class GameManager : MonoBehaviour
             TowerMode.Suspend();
             TowerBuilder.ClearAll(Grid);
             Player.RestoreCheckpoint(GamePhase.TowerBuild);
+            AutoTower.Clear();
             phases.TryGoBack();
             Toast?.Invoke("미로 배치 단계로 돌아갑니다 (타워 전부 철거)");
         }
@@ -156,7 +163,7 @@ public class GameManager : MonoBehaviour
 
     public void NewSeed() { ApplySeed(Random.Range(0, 1000000)); }   // SeedPanel '새 시드'
     public void ApplySeed(int seed) { stageSeed = seed; ResetStage(); } // SeedPanel 입력/적용
-    public void AdvancePhase() { if (!AutoMaze.Running) phases.TryAdvance(); } // 자동 배치 탐색 중에는 무시               // Space / Phase 전환 버튼
+    public void AdvancePhase() { if (ActiveSearch == null) phases.TryAdvance(); } // Space / Phase 전환 버튼 (자동 배치 탐색 중에는 무시)
 
     // 실제 그리드 기준 BFS 재계산 (배치/회수/리셋 시) → 현재 경로 선 + G 오버레이 갱신
     void RecomputeField(string reason)
@@ -177,7 +184,7 @@ public class GameManager : MonoBehaviour
 
     void Update()
     {
-        if (AutoMaze.Running) { UpdateAutoMaze(); return; } // 9단계: 탐색 중에는 R(취소) 외 입력 차단
+        if (ActiveSearch != null) { UpdateAutoSearch(); return; } // 9·10단계: 탐색 중에는 R(취소) 외 입력 차단
         if (HotkeyInput.BackPressed()) GoBackPhase();             // Backspace
         else if (HotkeyInput.FullResetPressed()) FullReset();     // Shift+R
         else if (HotkeyInput.ResetPressed()) ResetCurrentPhase(); // R
@@ -205,6 +212,7 @@ public class GameManager : MonoBehaviour
         else if (tower)
         {
             TowerMode.Update(Grid, Player, HasHover, HoverTile, rightClicked, out toast); // 타워는 경로 영향 없음 → BFS 재계산 없음
+            if (HotkeyInput.AutoTowerPressed()) StartAutoTower(out toast); // 10단계 T키 (TowerBuild 전용)
         }
         else if (battle)
         {
@@ -262,15 +270,25 @@ public class GameManager : MonoBehaviour
         mazeMode.Suspend();
     }
 
-    // 탐색 중 매 프레임: R = 취소, 끝났으면 결과 반영(차감 포함) → 플로우 필드 갱신
-    void UpdateAutoMaze()
+    // 10단계 T키: 현재 골드로 병렬 백트래킹 타워 배치 탐색 시작 (같은 로딩 UI 사용)
+    void StartAutoTower(out string toast)
+    {
+        toast = null;
+        if (Player.Gold < TowerData.Get(TowerType.Arrow).cost) { toast = "자동 타워 배치: 골드가 부족합니다"; return; }
+        AutoTower.Start(Grid, Paths.Routes, Towers, Player.Gold, TowerBuilder);
+        TowerMode.Suspend();
+    }
+
+    // 탐색 중 매 프레임: R = 취소, 끝났으면 결과 반영
+    void UpdateAutoSearch()
     {
         if (HotkeyInput.ResetPressed())
         {
-            AutoMaze.Cancel();
+            ActiveSearch.Cancel();
             Toast?.Invoke("자동 배치 탐색을 취소했습니다");
             return;
         }
+        if (AutoTower.Running) { PollAutoTower(); return; }
         if (!AutoMaze.Poll(Grid, Hand, MazeBuilder)) return;
         SolveResult r = AutoMaze.Last;
         if (r.Placements.Count > 0) OnGridChanged("B 자동 배치");
@@ -278,8 +296,20 @@ public class GameManager : MonoBehaviour
         Debug.Log($"[AutoMaze] {AutoMazeController.Summary(r)} 분기 {r.RootsDone}/{r.RootsTotal}, 노드 {r.Nodes}, 가지치기 {r.PrunedTotal} (증가없음 {r.PrunedNoGain}/길막 {r.PrunedBlocked}/중복 {r.PrunedDuplicate}), 마무리 +{r.FinalPassGain}, 스레드 {r.Threads}");
     }
 
+    void PollAutoTower()
+    {
+        if (!AutoTower.Poll(Grid, Player, TowerBuilder)) return;
+        TowerPlanResult r = AutoTower.Last;
+        Toast?.Invoke(AutoTowerController.Summary(r));
+        Debug.Log($"[AutoTower] {AutoTowerController.Summary(r)} 분기 {r.RootsDone}/{r.RootsTotal}, 시도 {r.Evaluations}, 노드 {r.Nodes}, 가지치기 상한 {r.PrunedBound}/중복 {r.PrunedDuplicate}, 마무리 +{r.FinalPassGain:0.0}, 스레드 {r.Threads}");
+    }
+
     // 플레이 종료·오브젝트 비활성화 시 탐색 스레드 중단 (에디터에 스레드가 남지 않도록)
-    void OnDisable() { if (AutoMaze != null) AutoMaze.Cancel(); }
+    void OnDisable()
+    {
+        if (AutoMaze != null) AutoMaze.Cancel();
+        if (AutoTower != null) AutoTower.Cancel();
+    }
 
     void StartBattle() { Monsters.Begin(); Attack.Reset(); }
     bool IsBlockUnderCursor() { return HasHover && Grid.TypeAt(HoverTile) == CellType.Block; }
@@ -293,5 +323,6 @@ public class GameManager : MonoBehaviour
         MonsterGizmos.Draw(Monsters, Paths.Field); // 몬스터 소속 타일 + 다음 타일 방향
         CombatGizmos.Draw(Towers, Attack);         // 타워 → 현재 타깃 선 (8단계)
         if (AutoMaze != null) SolverGizmos.Draw(AutoMaze.LastPlacements); // B키 자동 배치 결과 (9단계)
+        if (AutoTower != null) TowerPlanGizmos.Draw(AutoTower.LastPicks); // T키 자동 배치 결과 (10단계)
     }
 }

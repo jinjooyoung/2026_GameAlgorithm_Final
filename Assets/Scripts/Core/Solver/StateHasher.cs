@@ -27,6 +27,9 @@ public class StateHasher
         return keys[(((int)p.type * 4 + p.rotation) * Span + p.anchor.x + Pad) * Span + p.anchor.y + Pad];
     }
 
+    // 10단계 T키: 숫자 번호(후보 번호 = 칸 × 3 + 종류)로 키 꺼내기 — 같은 난수표 재사용
+    public ulong KeyOf(int id) { return keys[id % keys.Length]; }
+
     // 처음 보는 상태면 기록하고 true, 이미 본 상태면 false
     public bool Add(ulong stateKey) { return seen.Add(stateKey); }
 

@@ -47,6 +47,13 @@ public static class HotkeyInput
         return kb != null && kb.bKey.wasPressedThisFrame;
     }
 
+    // 10단계: T = 백트래킹 최적 타워 자동 배치 (TowerBuild에서만 GameManager가 처리)
+    public static bool AutoTowerPressed()
+    {
+        Keyboard kb = Kb;
+        return kb != null && kb.tKey.wasPressedThisFrame;
+    }
+
     public static bool OverlayTogglePressed()
     {
         Keyboard kb = Kb;

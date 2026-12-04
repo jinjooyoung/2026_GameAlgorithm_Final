@@ -13,21 +13,14 @@ public class DebugHudFormatter
     public string Build(GameManager gm)
     {
         sb.Clear();
-        AppendStage(gm);
         AppendKeys(gm);
         AppendState(gm);
         AppendPath(gm);
         AppendMonsters(gm);
         AppendAlgorithm(gm);
         AppendSolver(gm);
+        AppendTowerPlan(gm);
         return sb.ToString();
-    }
-
-    void AppendStage(GameManager gm)
-    {
-        Title("Stage");
-        sb.Append(" Seed ").Append(gm.stageSeed)
-          .Append("  |  ").Append(gm.Grid.Width).Append('x').Append(gm.Grid.Height).Append('\n');
     }
 
     // 키 목록과 Phase별 활성/회색 판단은 HudKeySection에서 (100줄 제한 분리)
@@ -40,10 +33,10 @@ public class DebugHudFormatter
     void AppendState(GameManager gm)
     {
         Title("게임 상태");
-        sb.Append(" Phase ").Append(PhaseLabel(gm.Phase)).Append("  |  웨이브 ").Append(HudMonsterSection.WaveLabel(gm))
-          .Append("  |  골드 ").Append(gm.Player.Gold)
-          .Append("  |  심장 HP ").Append(gm.Player.HeartHp).Append("  |  타워 ").Append(gm.Towers.Count).Append("개")
+        sb.Append(" Phase ").Append(PhaseLabel(gm.Phase)).Append('\n');
+        sb.Append(" 웨이브 ").Append(HudMonsterSection.WaveLabel(gm)).Append("  |  심장 HP ").Append(gm.Player.HeartHp)
           .Append("  |  처치 ").Append(gm.Monsters.KillCount).Append("  |  넉백 ").Append(gm.Attack.KnockbackCount).Append('\n');
+        sb.Append(" 골드 ").Append(gm.Player.Gold).Append("  |  타워 ").Append(gm.Towers.Count).Append("개\n");
     }
 
     static string PhaseLabel(GamePhase p)
@@ -98,6 +91,13 @@ public class DebugHudFormatter
     {
         Title("B 자동 배치 (백트래킹)");
         HudSolverSection.Append(sb, gm, Off);
+    }
+
+    // 10단계 T키 탐욕 vs 백트래킹 비교 — HudTowerPlanSection (100줄 제한 분리)
+    void AppendTowerPlan(GameManager gm)
+    {
+        Title("T 자동 배치 (백트래킹)");
+        HudTowerPlanSection.Append(sb, gm, Off);
     }
 
     void Title(string name)
