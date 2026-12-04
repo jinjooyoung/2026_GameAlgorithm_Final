@@ -12,11 +12,32 @@ public class MoveGenerator
     int[,,] stamp;
     int stampId;
 
-    // dist = 현재 상태의 BFS 결과. 결과는 output에 (Clear 후) 추가. 반환 = 배치 불가로 제외한 수
-    public int Generate(SolverState s, int[] dist, PieceType type, List<Candidate> output)
+    // 노드마다 1회: 현재 상태(dist)의 두 경로 칸 수집
+    // 스폰마다 dist가 1씩 줄어드는 이웃을 우→상→하→좌 순으로 따라감 (= FlowField.ExtractPath와 같은 경로)
+    // 스폰·심장 칸은 어차피 배치 불가라 제외
+    public void CollectRoutes(SolverState s, int[] dist)
     {
-        output.Clear();
-        CollectRoutes(s, dist);
+        route.Clear();
+        foreach (int spawn in s.Spawns)
+        {
+            int cur = spawn;
+            while (dist[cur] > 0)
+            {
+                int next = -1;
+                for (int d = 0; d < 4 && next < 0; d++)
+                {
+                    int n = s.Neighbor(cur, d);
+                    if (n >= 0 && dist[n] == dist[cur] - 1) next = n;
+                }
+                cur = next;
+                if (cur != s.Heart) route.Add(cur);
+            }
+        }
+    }
+
+    // 종류 하나의 후보를 output 뒤에 추가 (CollectRoutes 이후 호출). 반환 = 배치 불가로 제외한 수
+    public int AddCandidates(SolverState s, PieceType type, List<Candidate> output)
+    {
         EnsureStamp(s.W, s.H);
         stampId++;
         int skipped = 0;
@@ -35,28 +56,6 @@ public class MoveGenerator
                 }
         }
         return skipped;
-    }
-
-    // 스폰마다 dist가 1씩 줄어드는 이웃을 우→상→하→좌 순으로 따라감 (= FlowField.ExtractPath와 같은 경로)
-    // 스폰·심장 칸은 어차피 배치 불가라 제외
-    void CollectRoutes(SolverState s, int[] dist)
-    {
-        route.Clear();
-        foreach (int spawn in s.Spawns)
-        {
-            int cur = spawn;
-            while (dist[cur] > 0)
-            {
-                int next = -1;
-                for (int d = 0; d < 4 && next < 0; d++)
-                {
-                    int n = s.Neighbor(cur, d);
-                    if (n >= 0 && dist[n] == dist[cur] - 1) next = n;
-                }
-                cur = next;
-                if (cur != s.Heart) route.Add(cur);
-            }
-        }
     }
 
     // 범위 안 + 4칸 모두 Free (Empty && 입구 앞 칸 아님) — PiecePlacement.CheckFit과 같은 규칙

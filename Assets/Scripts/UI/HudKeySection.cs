@@ -28,7 +28,7 @@ public static class HudKeySection
         Key(sb, offColor, "우클릭", rightDesc, blocks || tower);
         Key(sb, offColor, "Space", space, maze || tower);
         Key(sb, offColor, "G", overlay, true);
-        Key(sb, offColor, "B", "[자동] 백트래킹 최적 미로 배치 (남은 보유량)", maze);
+        Key(sb, offColor, "B", "[자동] 백트래킹 최적 미로 배치 (남은 보유량, 병렬 탐색 · R 취소)", maze);
         Key(sb, offColor, "T", "[자동] 최적 타워 배치 (예정)", false);
         Key(sb, offColor, "휠클릭 드래그", "화면 이동", true);
         Key(sb, offColor, "우클릭 드래그", "화면 회전", true);

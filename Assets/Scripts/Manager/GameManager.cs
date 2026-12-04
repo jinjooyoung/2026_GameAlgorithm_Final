@@ -156,7 +156,7 @@ public class GameManager : MonoBehaviour
 
     public void NewSeed() { ApplySeed(Random.Range(0, 1000000)); }   // SeedPanel '새 시드'
     public void ApplySeed(int seed) { stageSeed = seed; ResetStage(); } // SeedPanel 입력/적용
-    public void AdvancePhase() { phases.TryAdvance(); }               // Space / Phase 전환 버튼
+    public void AdvancePhase() { if (!AutoMaze.Running) phases.TryAdvance(); } // 자동 배치 탐색 중에는 무시               // Space / Phase 전환 버튼
 
     // 실제 그리드 기준 BFS 재계산 (배치/회수/리셋 시) → 현재 경로 선 + G 오버레이 갱신
     void RecomputeField(string reason)
@@ -177,6 +177,7 @@ public class GameManager : MonoBehaviour
 
     void Update()
     {
+        if (AutoMaze.Running) { UpdateAutoMaze(); return; } // 9단계: 탐색 중에는 R(취소) 외 입력 차단
         if (HotkeyInput.BackPressed()) GoBackPhase();             // Backspace
         else if (HotkeyInput.FullResetPressed()) FullReset();     // Shift+R
         else if (HotkeyInput.ResetPressed()) ResetCurrentPhase(); // R
@@ -199,7 +200,7 @@ public class GameManager : MonoBehaviour
         {
             string changed = mazeMode.Update(Grid, Hand, HasHover, HoverTile, rightClicked, false, out toast);
             if (changed != null) OnGridChanged(changed);
-            if (HotkeyInput.AutoMazePressed()) RunAutoMaze(out toast); // 9단계 B키 (MazeBuild 전용)
+            if (HotkeyInput.AutoMazePressed()) StartAutoMaze(out toast); // 9단계 B키 (MazeBuild 전용)
         }
         else if (tower)
         {
@@ -252,14 +253,34 @@ public class GameManager : MonoBehaviour
 
     void OnGridChanged(string reason) { RecomputeField(reason); view.Refresh(Grid); }
 
-    // 9단계 B키: 남은 보유량으로 백트래킹 최적 배치 → 실제 그리드 반영(차감 포함) → 플로우 필드 갱신
-    void RunAutoMaze(out string toast)
+    // 9단계 B키: 남은 보유량으로 병렬 백트래킹 탐색 시작 (백그라운드 스레드, 로딩 UI는 AutoMazeLoadingView)
+    void StartAutoMaze(out string toast)
     {
-        SolveResult r = AutoMaze.Run(Grid, Hand, MazeBuilder);
-        if (r.Placements.Count > 0) OnGridChanged("B 자동 배치");
-        toast = AutoMazeController.Summary(r);
-        Debug.Log($"[AutoMaze] {toast} 노드 {r.Nodes}, 가지치기 {r.PrunedTotal} (증가없음 {r.PrunedNoGain}/길막 {r.PrunedBlocked}/중복 {r.PrunedDuplicate}), 상한 {r.HitLimit}");
+        toast = null;
+        if (Hand.Total == 0) { toast = "자동 배치: 남은 보유 블록이 없습니다"; return; }
+        AutoMaze.Start(Grid, Hand, MazeBuilder);
+        mazeMode.Suspend();
     }
+
+    // 탐색 중 매 프레임: R = 취소, 끝났으면 결과 반영(차감 포함) → 플로우 필드 갱신
+    void UpdateAutoMaze()
+    {
+        if (HotkeyInput.ResetPressed())
+        {
+            AutoMaze.Cancel();
+            Toast?.Invoke("자동 배치 탐색을 취소했습니다");
+            return;
+        }
+        if (!AutoMaze.Poll(Grid, Hand, MazeBuilder)) return;
+        SolveResult r = AutoMaze.Last;
+        if (r.Placements.Count > 0) OnGridChanged("B 자동 배치");
+        Toast?.Invoke(AutoMazeController.Summary(r));
+        Debug.Log($"[AutoMaze] {AutoMazeController.Summary(r)} 분기 {r.RootsDone}/{r.RootsTotal}, 노드 {r.Nodes}, 가지치기 {r.PrunedTotal} (증가없음 {r.PrunedNoGain}/길막 {r.PrunedBlocked}/중복 {r.PrunedDuplicate}), 마무리 +{r.FinalPassGain}, 스레드 {r.Threads}");
+    }
+
+    // 플레이 종료·오브젝트 비활성화 시 탐색 스레드 중단 (에디터에 스레드가 남지 않도록)
+    void OnDisable() { if (AutoMaze != null) AutoMaze.Cancel(); }
+
     void StartBattle() { Monsters.Begin(); Attack.Reset(); }
     bool IsBlockUnderCursor() { return HasHover && Grid.TypeAt(HoverTile) == CellType.Block; }
     bool IsTowerUnderCursor() { return HasHover && Grid.Get(HoverTile).towerId >= 0; }
