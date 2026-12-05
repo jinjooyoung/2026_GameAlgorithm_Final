@@ -45,6 +45,7 @@ public class GameManager : MonoBehaviour
     PathVisualizer pathVisualizer;
     MazeModeController mazeMode;
     List<Vector2Int> excluded;
+    string searchLogContext = ""; // 11단계 13.5: 자동 배치 로그에 남길 시드·맵·보유량·설정값 (시작 시점 기록)
     GridData battleSnapshot; // 8-1: 전투 진입 시점 그리드 (R/Backspace 시 전투 중 배치 블록 되돌림)
     Hand battleHandSnapshot;  // 9단계: 전투 진입 시점 보유량 (전투 중 배치로 차감된 만큼 되돌림)
     Camera cam;
@@ -266,6 +267,7 @@ public class GameManager : MonoBehaviour
     {
         toast = null;
         if (Hand.Total == 0) { toast = "자동 배치: 남은 보유 블록이 없습니다"; return; }
+        searchLogContext = $"seed {stageSeed}, 맵 {width}x{height}, 보유 {HandText()}, 분기당 시도 {AutoMaze.Limits.PerRootEvaluations}, 스레드 {AutoMaze.Limits.ThreadCount}";
         AutoMaze.Start(Grid, Hand, MazeBuilder);
         mazeMode.Suspend();
     }
@@ -275,6 +277,8 @@ public class GameManager : MonoBehaviour
     {
         toast = null;
         if (Player.Gold < TowerData.Get(TowerType.Arrow).cost) { toast = "자동 타워 배치: 골드가 부족합니다"; return; }
+        searchLogContext = $"seed {stageSeed}, 맵 {width}x{height}, 골드 {Player.Gold}, 기존 타워 {Towers.Count}, 분기당 시도 {AutoTower.Limits.PerRootEvaluations}, "
+                           + $"스레드 {AutoTower.Limits.ThreadCount}, Cap {TowerScoring.BusyCapTiles}, 범위 반영 {TowerScoring.SplashWeight}";
         AutoTower.Start(Grid, Paths.Routes, Towers, Player.Gold, TowerBuilder);
         TowerMode.Suspend();
     }
@@ -293,7 +297,7 @@ public class GameManager : MonoBehaviour
         SolveResult r = AutoMaze.Last;
         if (r.Placements.Count > 0) OnGridChanged("B 자동 배치");
         Toast?.Invoke(AutoMazeController.Summary(r));
-        Debug.Log($"[AutoMaze] {AutoMazeController.Summary(r)} 분기 {r.RootsDone}/{r.RootsTotal}, 노드 {r.Nodes}, 가지치기 {r.PrunedTotal} (증가없음 {r.PrunedNoGain}/길막 {r.PrunedBlocked}/중복 {r.PrunedDuplicate}), 마무리 +{r.FinalPassGain}, 스레드 {r.Threads}");
+        Debug.Log($"[AutoMaze] {AutoMazeController.Summary(r)} 분기 {r.RootsDone}/{r.RootsTotal}, 노드 {r.Nodes}, 가지치기 {r.PrunedTotal} (증가없음 {r.PrunedNoGain}/길막 {r.PrunedBlocked}/중복 {r.PrunedDuplicate}), 마무리 +{r.FinalPassGain}, 탐욕 {r.GreedySum} | {searchLogContext}");
     }
 
     void PollAutoTower()
@@ -301,7 +305,15 @@ public class GameManager : MonoBehaviour
         if (!AutoTower.Poll(Grid, Player, TowerBuilder)) return;
         TowerPlanResult r = AutoTower.Last;
         Toast?.Invoke(AutoTowerController.Summary(r));
-        Debug.Log($"[AutoTower] {AutoTowerController.Summary(r)} 분기 {r.RootsDone}/{r.RootsTotal}, 시도 {r.Evaluations}, 노드 {r.Nodes}, 가지치기 상한 {r.PrunedBound}/중복 {r.PrunedDuplicate}, 마무리 +{r.FinalPassGain:0.0}, 스레드 {r.Threads}");
+        Debug.Log($"[AutoTower] {AutoTowerController.Summary(r)} 분기 {r.RootsDone}/{r.RootsTotal}, 시도 {r.Evaluations}, 노드 {r.Nodes}, 가지치기 상한 {r.PrunedBound}/중복 {r.PrunedDuplicate}, 마무리 +{r.FinalPassGain:0.0} | {searchLogContext}");
+    }
+
+    // 로그용 보유량 구성 "I2 O2 T1 …"
+    string HandText()
+    {
+        System.Text.StringBuilder sb = new System.Text.StringBuilder();
+        for (int t = 0; t < TetrominoData.TypeCount; t++) sb.Append((PieceType)t).Append(Hand.Count((PieceType)t)).Append(' ');
+        return sb.ToString().TrimEnd();
     }
 
     // 플레이 종료·오브젝트 비활성화 시 탐색 스레드 중단 (에디터에 스레드가 남지 않도록)

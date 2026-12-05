@@ -6,6 +6,7 @@ using System.Collections.Generic;
 public class CandidateExpander
 {
     readonly MoveGenerator generator = new MoveGenerator();
+    public bool Exact; // [11단계] 정확 모드: 가지치기 ①(경로를 덮는 후보만)·③(엄격 증가) 해제 → 모든 유효 배치 집합을 빠짐없이 탐색
     static readonly ScoreDesc ByScoreDesc = new ScoreDesc();
 
     // 경로 합 큰 순 → 같으면 짧은 쪽 경로가 긴 순 (비교자 재사용, 할당 없음)
@@ -19,7 +20,8 @@ public class CandidateExpander
         list.Clear();
         generator.CollectRoutes(state, dist);
         foreach (PieceType t in SolverState.Order)
-            if (state.Counts[(int)t] > 0) stats.SkippedFit += generator.AddCandidates(state, t, list);
+            if (state.Counts[(int)t] > 0)
+                stats.SkippedFit += Exact ? generator.AddAllCandidates(state, t, list) : generator.AddCandidates(state, t, list);
         int keep = 0;
         for (int i = 0; i < list.Count && !budget.Stopped(); i++)
         {
@@ -30,11 +32,28 @@ public class CandidateExpander
             bool ok = state.Evaluate(scratch, out c.sum, out c.min);
             state.Undo(c.placement);
             if (!ok) stats.PrunedBlocked++;
-            else if (c.sum <= sum) stats.PrunedNoGain++;
+            else if (!Exact && c.sum <= sum) stats.PrunedNoGain++;
             else list[keep++] = c;
         }
         list.RemoveRange(keep, list.Count - keep);
         list.Sort(ByScoreDesc);
+    }
+
+    // [11단계] 초기 탐욕해: 매번 정렬 1순위만 고르는 딥다이브 (기획서 13.1 '시작 → 초기 탐욕해 → 최종'). 잰 뒤 상태 복원
+    public int Greedy(SolverState s, List<Candidate>[] lists, int startSum, SolveResult stats, SearchBudget budget, out int count)
+    {
+        int sum = startSum;
+        count = 0;
+        while (count < lists.Length - 1)
+        {
+            Expand(s, s.Dists[count], sum, s.Dists[count + 1], lists[count], stats, budget);
+            if (lists[count].Count == 0) break;
+            s.Place(lists[count][0].placement);
+            s.Evaluate(s.Dists[count + 1], out sum, out _);
+            count++;
+        }
+        for (int d = count - 1; d >= 0; d--) s.Undo(lists[d][0].placement);
+        return sum;
     }
 }
 

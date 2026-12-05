@@ -58,8 +58,23 @@ public class MoveGenerator
         return skipped;
     }
 
-    // 범위 안 + 4칸 모두 Free (Empty && 입구 앞 칸 아님) — PiecePlacement.CheckFit과 같은 규칙
-    static bool Fits(SolverState s, Vector2Int[] shape, Vector2Int anchor)
+    // [11단계 정확 모드] 경로와 무관하게 놓을 수 있는 모든 (회전, 앵커) — 소형 맵 완전탐색 비교용. 반환 = 제외 수
+    public int AddAllCandidates(SolverState s, PieceType type, List<Candidate> output)
+    {
+        int skipped = 0;
+        for (int rot = 0; rot < TetrominoData.RotationCount(type); rot++)
+            for (int x = 0; x < s.W; x++)
+                for (int y = 0; y < s.H; y++)
+                {
+                    Vector2Int a = new Vector2Int(x, y);
+                    if (Fits(s, TetrominoData.Cells(type, rot), a)) output.Add(new Candidate { placement = new Placement(type, rot, a) });
+                    else skipped++;
+                }
+        return skipped;
+    }
+
+    // 범위 안 + 4칸 모두 Free (Empty && 입구 앞 칸 아님) — PiecePlacement.CheckFit과 같은 규칙 (무작위 기준선도 사용)
+    public static bool Fits(SolverState s, Vector2Int[] shape, Vector2Int anchor)
     {
         foreach (Vector2Int c in shape)
         {

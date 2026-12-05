@@ -52,6 +52,7 @@ public class ParallelMazeSearch
                 Result.StartSum = Result.BestSum = currentBest = main.StartSum;
                 Result.BestMin = main.StartMin;
                 bestRoot = int.MaxValue;
+                Result.GreedySum = main.Greedy(out Result.GreedyCount); // 13.1 초기 탐욕해
                 main.BuildRoots(roots);
                 Result.Add(main.Stats);
                 Volatile.Write(ref rootsTotal, roots.Count);

@@ -14,6 +14,7 @@ public class MazeSolver
     public int StartSum { get; private set; }
     public int StartMin { get; private set; }
     public readonly SearchBudget Budget = new SearchBudget(); // 하위 트리 1개당 시도 상한 + 공유 취소 플래그
+    public bool Exact { set { expander.Exact = value; } }    // [11단계] 정확 모드 (검증 씬 완전탐색 비교 전용)
 
     readonly SolverState state = new SolverState();
     readonly CandidateExpander expander = new CandidateExpander();
@@ -52,6 +53,17 @@ public class MazeSolver
         BeginTree();
         Descend(0, root, 0UL);
         if (Budget.HitLimit) Stats.RootsHitLimit++;
+    }
+
+    // [11단계] 초기 탐욕해 경로 합 (상한 없이, 상태 복원)
+    public int Greedy(out int count)
+    {
+        int saved = Budget.Limit;
+        Budget.Limit = int.MaxValue;
+        Budget.Reset();
+        int sum = expander.Greedy(state, lists, StartSum, Stats, Budget, out count);
+        Budget.Limit = saved;
+        return sum;
     }
 
     // 트리 전체 탐색 (마무리 재탐색용)

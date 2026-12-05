@@ -12,7 +12,10 @@ public class SolverState
     public bool[] Free;                                                 // 블록을 놓을 수 있는 칸 (Empty && 입구 앞 칸 아님)
     public int[][] Dists = new int[0][];                                // [깊이] = 그 깊이 상태의 dist (스크래치)
     public readonly int[] Counts = new int[TetrominoData.TypeCount];   // 종류별 남은 보유량
-    public int Total { get; private set; }                              // 남은 보유량 합
+    public int Total                                                    // 남은 보유량 합 (Place/Undo 반영)
+    {
+        get { int t = 0; foreach (int c in Counts) t += c; return t; }
+    }
     public int Heart;
     public int[] Spawns = new int[0];
 
@@ -38,7 +41,6 @@ public class SolverState
         Spawns = new int[grid.Spawns.Length];
         for (int i = 0; i < Spawns.Length; i++) Spawns[i] = Index(grid.Spawns[i]);
         for (int i = 0; i < Counts.Length; i++) Counts[i] = hand.Count((PieceType)i);
-        Total = hand.Total;
     }
 
     public int Index(Vector2Int p) { return p.x + p.y * W; }

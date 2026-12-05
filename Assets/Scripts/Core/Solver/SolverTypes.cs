@@ -52,6 +52,7 @@ public class SolveResult
     public int RootsTotal, RootsDone, RootsHitLimit; // 첫 수 분기 수 / 끝난 수 / 시도 상한에 걸린 수
     public int Threads;
     public int FinalPassGain;    // 마무리 재탐색(남은 블록으로 다시 탐색)으로 늘어난 경로 합
+    public int GreedySum, GreedyCount; // [11단계] 초기 탐욕해 경로 합·블록 수 (13.1)
     public double Milliseconds;
 
     public int PrunedTotal => PrunedNoGain + PrunedBlocked + PrunedDuplicate;
@@ -74,7 +75,7 @@ public class SolveResult
         Error = null;
         PiecesAvailable = StartSum = BestSum = BestMin = 0;
         Evaluations = Nodes = PrunedNoGain = PrunedBlocked = PrunedDuplicate = SkippedFit = 0;
-        RootsTotal = RootsDone = RootsHitLimit = Threads = FinalPassGain = 0;
+        RootsTotal = RootsDone = RootsHitLimit = Threads = FinalPassGain = GreedySum = GreedyCount = 0;
         Milliseconds = 0;
     }
 }
