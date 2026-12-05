@@ -22,6 +22,7 @@ public class GameManager : MonoBehaviour
     public Hand Hand { get; private set; }                     // 보유 블록 (9단계: 8-1 무제한 롤백으로 복원)
     public AutoMazeController AutoMaze { get; private set; }   // 9단계 B키 백트래킹 자동 배치 (HUD·Gizmo가 읽음)
     public AutoTowerController AutoTower { get; private set; } // 10단계 T키 백트래킹 자동 타워 배치
+    public UndoController Undo { get; } = new UndoController(); // 12단계 되돌리기 (Stack LIFO, HUD가 개수를 읽음)
     public IAutoSearch ActiveSearch => AutoMaze != null && AutoMaze.Running ? AutoMaze
                                      : AutoTower != null && AutoTower.Running ? AutoTower : (IAutoSearch)null; // 로딩 UI가 읽음
     public MazeBuilder MazeBuilder { get; private set; }
@@ -86,6 +87,7 @@ public class GameManager : MonoBehaviour
         battleHandSnapshot = null;
         AutoMaze.Clear();
         AutoTower.Clear();
+        Undo.Clear();
         BattleRecompute.Reset();
         MazeBuilder.ResetState();
         TowerBuilder.ResetState();
@@ -110,6 +112,7 @@ public class GameManager : MonoBehaviour
                 TowerBuilder.ClearAll(Grid);
                 Player.RestoreCheckpoint(GamePhase.TowerBuild);
                 AutoTower.Clear(); // 철거된 자동 배치 결과 표시도 지움
+                Undo.Clear();      // 기록된 타워가 모두 사라졌으므로 스택도 비움
                 Toast?.Invoke("타워를 모두 철거했습니다");
                 break;
             case GamePhase.Battle:
@@ -206,14 +209,20 @@ public class GameManager : MonoBehaviour
         string toast = null;
         if (maze)
         {
+            int blockBefore = MazeBuilder.NextBlockId;
             string changed = mazeMode.Update(Grid, Hand, HasHover, HoverTile, rightClicked, false, out toast);
+            Undo.Record(UndoKind.Blocks, blockBefore, MazeBuilder.NextBlockId); // 12단계: 수동 배치 1개 Push
             if (changed != null) OnGridChanged(changed);
             if (HotkeyInput.AutoMazePressed()) StartAutoMaze(out toast); // 9단계 B키 (MazeBuild 전용)
+            if (HotkeyInput.UndoPressed()) toast = UndoLast();            // 12단계 되돌리기
         }
         else if (tower)
         {
+            int towerBefore = Towers.NextId;
             TowerMode.Update(Grid, Player, HasHover, HoverTile, rightClicked, out toast); // 타워는 경로 영향 없음 → BFS 재계산 없음
+            Undo.Record(UndoKind.Towers, towerBefore, Towers.NextId);  // 12단계: 수동 설치 1기 Push
             if (HotkeyInput.AutoTowerPressed()) StartAutoTower(out toast); // 10단계 T키 (TowerBuild 전용)
+            if (HotkeyInput.UndoPressed()) toast = UndoLast();             // 12단계 되돌리기
         }
         else if (battle)
         {
@@ -256,11 +265,21 @@ public class GameManager : MonoBehaviour
         if (next == GamePhase.Battle) MazeBuilder.SetBattleContext(Monsters.Agents);     // 몬스터 점유·고립 검사 활성화
         else MazeBuilder.ClearBattleContext();
         if (next != GamePhase.TowerBuild) TowerMode.Suspend();
+        Undo.Clear(); // 12단계: 되돌리기는 현재 단계의 배치만 (Backspace 포함 모든 단계 전환에서 비움)
         view.Refresh(Grid, next != GamePhase.MazeBuild && next != GamePhase.Init);
         PhaseChanged?.Invoke(next);
     }
 
     void OnGridChanged(string reason) { RecomputeField(reason); view.Refresh(Grid); }
+
+    // 12단계 되돌리기: 스택에서 마지막 배치를 Pop해 취소. 블록이면 BFS 재계산 (타워는 경로 영향 없음)
+    string UndoLast()
+    {
+        string msg = Undo.Undo(Grid, Hand, Player, TowerBuilder, out bool blocksRemoved);
+        if (msg == null) return "되돌릴 배치가 없습니다";
+        if (blocksRemoved) { MazeBuilder.Invalidate(); OnGridChanged("되돌리기"); }
+        return msg;
+    }
 
     // 9단계 B키: 남은 보유량으로 병렬 백트래킹 탐색 시작 (백그라운드 스레드, 로딩 UI는 AutoMazeLoadingView)
     void StartAutoMaze(out string toast)
@@ -293,7 +312,9 @@ public class GameManager : MonoBehaviour
             return;
         }
         if (AutoTower.Running) { PollAutoTower(); return; }
+        int blockBefore = MazeBuilder.NextBlockId;
         if (!AutoMaze.Poll(Grid, Hand, MazeBuilder)) return;
+        Undo.Record(UndoKind.Blocks, blockBefore, MazeBuilder.NextBlockId, "B 자동 배치"); // 12단계: 결과 전체를 기록 1개로
         SolveResult r = AutoMaze.Last;
         if (r.Placements.Count > 0) OnGridChanged("B 자동 배치");
         Toast?.Invoke(AutoMazeController.Summary(r));
@@ -302,7 +323,9 @@ public class GameManager : MonoBehaviour
 
     void PollAutoTower()
     {
+        int towerBefore = Towers.NextId;
         if (!AutoTower.Poll(Grid, Player, TowerBuilder)) return;
+        Undo.Record(UndoKind.Towers, towerBefore, Towers.NextId, "T 자동 배치"); // 12단계: 결과 전체를 기록 1개로
         TowerPlanResult r = AutoTower.Last;
         Toast?.Invoke(AutoTowerController.Summary(r));
         Debug.Log($"[AutoTower] {AutoTowerController.Summary(r)} 분기 {r.RootsDone}/{r.RootsTotal}, 시도 {r.Evaluations}, 노드 {r.Nodes}, 가지치기 상한 {r.PrunedBound}/중복 {r.PrunedDuplicate}, 마무리 +{r.FinalPassGain:0.0} | {searchLogContext}");

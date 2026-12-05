@@ -69,6 +69,19 @@ public class TowerBuilder
         return true;
     }
 
+    // 12단계 되돌리기: id 타워를 철거하고 설치 가격 전액 환불 (우클릭 철거의 환불 비율과 다름). 이미 없는 타워면 false
+    public bool UndoPlace(GridData grid, PlayerState player, int id, out TowerType type)
+    {
+        type = TowerType.Arrow;
+        if (!registry.TryGet(id, out TowerRecord record)) return false;
+        type = record.type;
+        registry.Remove(id);
+        SetTowerId(grid, record.tile, -1);
+        views.Destroy(id);
+        player.AddGold(TowerData.Get(type).cost);
+        return true;
+    }
+
     // R(TowerBuild): 설치된 타워 칸의 towerId 해제 + 목록·뷰·선택 초기화. 환불 없음(골드는 체크포인트로 복원)
     public void ClearAll(GridData grid)
     {

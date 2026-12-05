@@ -54,6 +54,24 @@ public static class HotkeyInput
         return kb != null && kb.tKey.wasPressedThisFrame;
     }
 
+    // 12단계: 되돌리기 (Stack LIFO). 빌드 = Ctrl+Z / 에디터 = Z 단독 (에디터에서는 Ctrl+Z가 유니티 자체 Undo와 겹치므로)
+    public static bool UndoPressed()
+    {
+        Keyboard kb = Kb;
+        if (kb == null || !kb.zKey.wasPressedThisFrame) return false;
+#if UNITY_EDITOR
+        return !kb.ctrlKey.isPressed;
+#else
+        return kb.ctrlKey.isPressed;
+#endif
+    }
+
+#if UNITY_EDITOR
+    public const string UndoKeyLabel = "Z";
+#else
+    public const string UndoKeyLabel = "Ctrl+Z";
+#endif
+
     public static bool OverlayTogglePressed()
     {
         Keyboard kb = Kb;

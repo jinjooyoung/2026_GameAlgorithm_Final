@@ -18,6 +18,7 @@ public class TowerRegistry
 
     public IReadOnlyList<TowerRecord> All => towers;
     public int Count => towers.Count;
+    public int NextId => nextId; // 12단계 되돌리기: 설치 전후 값으로 새 타워 ID 범위를 기록
 
     public int Add(TowerType type, Vector2Int tile)
     {

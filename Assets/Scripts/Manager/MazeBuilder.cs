@@ -25,6 +25,7 @@ public class MazeBuilder
     public FitResult LastFit { get; private set; }
     public int[] PreviewLengths => validator.PreviewLengths; // 스폰별 배치 후 dist[spawn] (Spawns 순서)
     public FlowField PreviewField => validator.PreviewField; // 배치 후 임시 필드 (4단계 미리보기)
+    public int NextBlockId => nextBlockId;                   // 12단계 되돌리기: 배치 전후 값으로 새 블록 ID 범위를 기록
 
     public MazeBuilder(PieceGhostView ghost) { this.ghost = ghost; }
 

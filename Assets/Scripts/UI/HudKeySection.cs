@@ -30,6 +30,7 @@ public static class HudKeySection
         Key(sb, offColor, "G", overlay, true);
         Key(sb, offColor, "B", "[자동] 백트래킹 최적 미로 배치 (남은 보유량, 병렬 탐색 · R 취소)", maze);
         Key(sb, offColor, "T", "[자동] 백트래킹 최적 타워 배치 (현재 골드, 병렬 탐색 · R 취소)", tower);
+        Key(sb, offColor, HotkeyInput.UndoKeyLabel, "되돌리기 (스택 " + gm.Undo.Count + "개, 마지막 배치부터 취소)", maze || tower);
         Key(sb, offColor, "휠클릭 드래그", "화면 이동", true);
         Key(sb, offColor, "우클릭 드래그", "화면 회전", true);
         Key(sb, offColor, "휠 / Home", "줌 / 시점 초기화", true);
